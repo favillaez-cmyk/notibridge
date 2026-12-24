@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    style="@style/Columna">
+    <com.google.android.material.materialswitch.MaterialSwitch
+        android:id="@+id/reenviar" android:layout_width="match_parent" android:layout_height="wrap_content" />
+    <com.google.android.material.checkbox.MaterialCheckBox
+        android:id="@+id/contenido" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:text="Include message text" />
+</LinearLayout>

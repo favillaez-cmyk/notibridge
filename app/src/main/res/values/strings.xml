@@ -1,0 +1,20 @@
+<resources>
+    <string name="app_name">NotiBridge</string>
+    <string name="acceso_si">✓ Notification access granted</string>
+    <string name="acceso_no">Notification access is missing. If Android shows it as blocked, open “App info”, tap ⋮ and choose “Allow restricted settings”.</string>
+    <string name="bateria_si">✓ No battery restrictions</string>
+    <string name="bateria_no">Remove the battery restriction so alerts arrive while the screen is off.</string>
+    <string name="otras">Choose other apps</string>
+    <string name="historial_vacio">Nothing has been sent yet.</string>
+    <string name="grupos">Block groups</string>
+    <string name="grupos_n">Block groups (%1$d)</string>
+    <string name="grupos_titulo">Select the groups you don’t want forwarded</string>
+    <string name="grupos_vacio">No groups yet. Each group appears here when it gets a message.</string>
+    <string name="apagado_por"> – off with “%1$s”</string>
+    <string name="conjunto_nuevo">New group set</string>
+    <string name="conjunto_editar">Edit group set</string>
+    <string name="conjunto_editar_cual">Edit %1$s</string>
+    <string name="conjunto_fila">%1$s (%2$d)</string>
+    <string name="conjunto_sin_nombre">Enter a name</string>
+    <string name="conjunto_nota">Turn several groups on or off at once. When a set is off, its groups still notify on this phone; they just aren’t forwarded.</string>
+</resources>

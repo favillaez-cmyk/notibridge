@@ -24,21 +24,22 @@ const byte PIN_HC05_TXD = 2;
 const byte PIN_SIN_USO = 3;   // SoftwareSerial pide un pin de salida; no se conecta
 const byte PIN_R = 9, PIN_G = 10, PIN_B = 11;
 
-struct Color { char tipo; byte r, g, b; };
+// destellos: cuántos seguidos en su turno; encendidoMs: cuánto dura cada uno.
+struct Color { char tipo; byte r, g, b, destellos; unsigned int encendidoMs; };
 const Color COLORES[] = {
-  {'C', 255, 0, 0},      // llamada perdida: rojo
-  {'W', 0, 255, 0},      // WhatsApp: verde
-  {'S', 255, 110, 0},    // SMS: amarillo
-  {'O', 0, 0, 255},      // Outlook: azul
-  {'T', 170, 0, 255},    // Teams: morado
-  {'X', 255, 160, 160},  // otras apps: blanco
+  {'C', 255, 0, 0, 3, 600},      // llamada perdida: rojo parpadeando
+  {'W', 255, 0, 0, 1, 2500},     // WhatsApp: rojo fijo (si es lo único, no se apaga)
+  {'S', 255, 110, 0, 1, 600},    // SMS: amarillo
+  {'O', 0, 0, 255, 1, 600},      // Outlook: azul
+  {'T', 170, 0, 255, 1, 600},    // Teams: morado
+  {'X', 255, 160, 160, 1, 600},  // otras apps: blanco
 };
 const byte TIPOS = sizeof(COLORES) / sizeof(COLORES[0]);
 
 const byte VERDE_REPOSO = 40;
 const byte TODOS = (1 << TIPOS) - 1;
 
-const unsigned long ENCENDIDO_MS = 600, APAGADO_MS = 400;
+const unsigned long APAGADO_MS = 400;
 const unsigned long LLAMADA_MS = 20000;              // parpadeo rápido tras RING
 const unsigned long SIN_SENAL_MS = 2UL * 60 * 60 * 1000; // sin noticias del teléfono: se apaga
 
@@ -53,6 +54,7 @@ byte pendientes = 0;   // lo que muestra la luz
 byte vistos = 0;       // sin leer en el teléfono, pero limpiado con el botón
 bool conNoticias = false;
 byte actual = 0;       // color que se está mostrando
+byte faltan = 0;       // destellos que le quedan en su turno
 bool encendido = false;
 unsigned long cambioMs = 0, senalMs = 0, llamadaMs = 0;
 bool llamando = false;
@@ -120,7 +122,7 @@ void leer() {
   }
 }
 
-// Parpadea un color por cada tipo pendiente, uno tras otro.
+// Los tipos pendientes se turnan; WhatsApp solo se queda fijo.
 void mostrar() {
   const unsigned long ahora = millis();
   if (llamando) {
@@ -141,14 +143,26 @@ void mostrar() {
     poner(0, conNoticias ? VERDE_REPOSO : 0, 0);
     return;
   }
-  if (ahora - cambioMs < (encendido ? ENCENDIDO_MS : APAGADO_MS)) return;
+  if (pendientes == bitDe('W')) {
+    poner(255, 0, 0);
+    encendido = true;
+    faltan = 0;
+    cambioMs = ahora;
+    return;
+  }
+  if (ahora - cambioMs < (encendido ? COLORES[actual].encendidoMs : APAGADO_MS)) return;
   cambioMs = ahora;
   encendido = !encendido;
   if (!encendido) {
     poner(0, 0, 0);
     return;
   }
-  do actual = (actual + 1) % TIPOS; while (!(pendientes & (1 << actual)));
+  if (faltan && (pendientes & (1 << actual))) {
+    --faltan;
+  } else {
+    do actual = (actual + 1) % TIPOS; while (!(pendientes & (1 << actual)));
+    faltan = COLORES[actual].destellos - 1;
+  }
   poner(COLORES[actual].r, COLORES[actual].g, COLORES[actual].b);
 }
 

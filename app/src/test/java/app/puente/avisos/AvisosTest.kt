@@ -151,6 +151,84 @@ class AvisosTest {
         assertTrue(menu, menu.contains("❌ 👥 Installers") && menu.contains("conjunto:$id:1"))
     }
 
+    @Test fun nombreYMencionComoEnMiniOs() {
+        assertTrue(Remitente.menciona("hola @\u2068Fabián V.\u2069 mira", "Fabian V."))
+        assertFalse(Remitente.menciona("hola Fabian V.", "Fabian V."))
+        assertFalse(Remitente.menciona("@", ""))
+        assertEquals("Ana (Obra)", Remitente.nombre("Obra (3 messages)", "Obra (3 messages)", "~ Ana"))
+        assertEquals("Ana (Obra)", Remitente.nombre("Obra: Ana", "Mention", "Mention"))
+        assertEquals("Ana", Remitente.nombre("Ana", null, "Ana"))
+    }
+
+    @Test fun detectaLaMencionAunqueSeOculteElTexto() {
+        val n = chat(Triple("Ana", "secreto @Fabian V.", 1), grupo = "Obra")
+        val a = lector.leer(sbn("com.whatsapp", n), Tipo.WHATSAPP, "WhatsApp", false, "Fabian V.") { true }.single()
+        assertTrue(a.meMenciona); assertEquals("Ana (Obra)", a.remitente)
+        assertFalse(a.toString().contains("secreto"))
+    }
+
+    @Test fun pendientesRespetanLosFiltros() {
+        val a = Ajustes(ctx)
+        val g = grupo("Obra"); a.registrarGrupo(g)
+        val activas = listOf(
+            sbn("com.whatsapp", chat(Triple("Ana", "ojo @Fabian V.", 1), grupo = "Obra"), 1),
+            sbn("com.whatsapp", chat(Triple("Ana", "sin mención", 1)), 2),
+            sbn("com.microsoft.teams", simple("Jefe", "hola"), 3),
+            sbn("com.microsoft.office.outlook", base().setGroup("g").setGroupSummary(true).build(), 4),
+        )
+        val c = Clasificador(null, null)
+        fun contar(mencion: String? = "Fabian V.") =
+            lector.pendientes(activas, { c.tipo(it)?.takeIf(a::reenviar) }, a::admiteGrupo, mencion)
+        assertEquals(Pendientes(1, 1, 1), contar())
+        assertEquals(Pendientes(2, 1, 1), contar(null))
+        a.reenviar(Tipo.TEAMS, false)
+        a.bloquearGrupos(mapOf(g to true))
+        assertEquals(Pendientes(0, 0, 1), contar())
+    }
+
+    @Test fun laPantallaRecibeSoloLoPermitidoYSeReconecta() {
+        val a = Ajustes(ctx).apply { aEsp32 = true; esp32Direccion = "00:11:22:33:44:55" }
+        val recibido = java.io.ByteArrayOutputStream()
+        val abiertas = java.util.concurrent.atomic.AtomicInteger()
+        fun texto() = synchronized(recibido) { recibido.toString("US-ASCII") }
+        fun esperar(que: () -> Boolean) {
+            val fin = System.currentTimeMillis() + 5_000
+            while (!que() && System.currentTimeMillis() < fin) Thread.sleep(20)
+            assertTrue(texto(), que())
+        }
+        val salida = object : java.io.OutputStream() {
+            override fun write(b: Int) = synchronized(recibido) { recibido.write(b) }
+        }
+        val m = MiniOs(a, { Pendientes(1, 0, 2) }, { abiertas.incrementAndGet(); Conexion(salida) {} }, latidoMs = 200)
+        m.iniciar()
+        esperar { MiniOs.estado == MiniOs.CONECTADO }
+        assertTrue(texto(), texto().startsWith("PING\nHORA|") && texto().contains("MENC|1\nTEAM|0\nOUTL|2\n"))
+        fun wa(t: String) = Aviso("WhatsApp", "Ana", t, false, 0, Tipo.WHATSAPP, "Ana|x (Obra)", "@" in t)
+        m.enviar(wa("sin mención"))
+        m.enviar(wa("¿vienes @Fabian V.? 🎉"))
+        m.enviar(Aviso("Teams", "Jefe", "x", false, 0, Tipo.TEAMS))
+        m.enviar(Aviso("Teams", "Incoming call", "Jefe", true, 0, Tipo.TEAMS))
+        esperar { "NEW|T" in texto() }
+        assertTrue(texto(), Regex("WA\\|Ana/x \\(Obra\\)\\|\\d\\d:\\d\\d\\|\\?vienes @Fabian V\\.\\? \\?\n").containsMatchIn(texto()))
+        assertEquals(1, Regex("WA\\|").findAll(texto()).count())
+        assertEquals(1, Regex("NEW\\|T").findAll(texto()).count())
+        a.aEsp32 = false
+        esperar { texto().endsWith("MENC|0\nTEAM|0\nOUTL|0\n") && MiniOs.estado == MiniOs.APAGADO }
+        a.aEsp32 = true
+        esperar { abiertas.get() == 2 }
+        m.detener()
+    }
+
+    @Test fun telegramEligeDestinos() {
+        val a = Ajustes(ctx).apply { canal = Canal.TELEGRAM; telegramBot = "1:AB"; telegramChat = "77"; esp32Direccion = "x"; aEsp32 = true }
+        fun pulsa(n: Int, orden: String) =
+            """{"update_id":$n,"callback_query":{"id":"q","data":"$orden","message":{"message_id":9,"chat":{"id":77,"type":"private"}}}}"""
+        servidor.enqueue(MockResponse().setBody("""{"result":[${pulsa(1, "iphone:0")},${pulsa(2, "esp32:0")}]}"""))
+        repeat(4) { servidor.enqueue(MockResponse().setBody("{}")) }
+        Mando(a, envio(a)).atender(0)
+        assertFalse(a.aIphone); assertFalse(a.aEsp32)
+    }
+
     @Test fun sinContenidoOcultaElTexto() {
         val a = leer(sbn("o", simple("Jefe", "secreto")), Tipo.OUTLOOK, contenido = false).single()
         assertEquals("Jefe", a.titulo)

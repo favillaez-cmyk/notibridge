@@ -57,6 +57,7 @@ class Reintento(contexto: Context, parametros: WorkerParameters) : Worker(contex
             d.getBoolean("urgente", false), d.getLong("hora", 0),
         )
         val ajustes = Ajustes(applicationContext)
+        if (!ajustes.aIphone) return Result.failure() // se apagó el envío mientras esperaba
         if (System.currentTimeMillis() - aviso.hora > TimeUnit.HOURS.toMillis(12)) {
             ajustes.anotar(aviso.app, "dropped after 12 hours without a connection")
             return Result.failure()

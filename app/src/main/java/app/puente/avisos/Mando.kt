@@ -55,6 +55,8 @@ class Mando(private val ajustes: Ajustes, private val envio: Envio) {
         val tipo = Tipo.entries.find { it.name == partes.getOrNull(1) }
         when {
             partes[0] == "activo" -> ajustes.activo = si
+            partes[0] == "iphone" -> ajustes.aIphone = si
+            partes[0] == "esp32" -> ajustes.aEsp32 = si
             partes[0] == "grupos" -> ajustes.grupos = si
             partes[0] == "conjunto" -> ajustes.activarConjunto(partes.getOrNull(1)?.toIntOrNull() ?: return false, si)
             partes[0] == "tipo" && tipo != null -> ajustes.reenviar(tipo, si)
@@ -67,6 +69,11 @@ class Mando(private val ajustes: Ajustes, private val envio: Envio) {
     private fun cuerpo(): JSONObject {
         val filas = JSONArray()
         filas.put(fila(boton(if (ajustes.activo) "⏸ Pause all" else "▶️ Resume all", "activo", !ajustes.activo)))
+        val destinos = fila(boton("${marca(ajustes.aIphone)} 📱 iPhone", "iphone", !ajustes.aIphone))
+        if (ajustes.esp32Direccion.isNotEmpty()) {
+            destinos.put(boton("${marca(ajustes.aEsp32)} 🖥 Mini OS", "esp32", !ajustes.aEsp32))
+        }
+        filas.put(destinos)
         for (t in Tipo.entries) {
             val si = ajustes.reenviar(t)
             val f = fila(boton("${marca(si)} ${t.icono} ${t.nombreEnMenu}", "tipo:${t.name}", !si))

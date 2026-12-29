@@ -20,6 +20,10 @@ data class Aviso(
     val texto: String,
     val urgente: Boolean,
     val hora: Long,
+    /** Solo para la pantalla Mini OS. */
+    val tipo: Tipo? = null,
+    val remitente: String = titulo,
+    val meMenciona: Boolean = false,
 )
 
 /** Un chat de grupo. [id] no cambia aunque el grupo cambie de nombre, si la app lo facilita. */
@@ -57,12 +61,11 @@ class Lector(private val reloj: () -> Long = System::currentTimeMillis) {
     @Synchronized
     fun leer(
         sbn: StatusBarNotification, tipo: Tipo, app: String,
-        conContenido: Boolean, admiteGrupo: (Grupo) -> Boolean,
+        conContenido: Boolean, nombreMencion: String = "", admiteGrupo: (Grupo) -> Boolean,
     ): List<Aviso> {
         val n = sbn.notification
         val x = n.extras ?: return emptyList()
-        val titulo = x.texto(Notification.EXTRA_CONVERSATION_TITLE)
-            ?: x.texto(Notification.EXTRA_TITLE) ?: ""
+        val titulo = tituloDe(x)
 
         if (n.category == Notification.CATEGORY_CALL) return llamadaEntrante(sbn, app, titulo)
         if (n.flags and RUIDO != 0) return emptyList()
@@ -70,15 +73,18 @@ class Lector(private val reloj: () -> Long = System::currentTimeMillis) {
 
         val mensajes = mensajes(x)
         if (mensajes.isNotEmpty()) {
-            val grupo = x.getBoolean(Notification.EXTRA_IS_GROUP_CONVERSATION) ||
-                x.texto(Notification.EXTRA_CONVERSATION_TITLE) != null
+            val grupo = grupoDe(sbn)
             // Se marcan como vistos aunque el grupo esté bloqueado: al desbloquearlo no llega lo atrasado.
             val nuevos = nuevos(sbn.key, mensajes)
-            val nombre = if (grupo) titulo.replace(CONTADOR, "") else titulo
-            if (grupo && !admiteGrupo(Grupo(sbn.packageName, n.shortcutId ?: nombre, nombre))) return emptyList()
+            if (grupo != null && !admiteGrupo(grupo)) return emptyList()
             return nuevos.map {
-                val quien = if (grupo && it.autor != null) "${it.autor} · $nombre" else titulo
-                aviso(app, quien, it.texto, conContenido, it.hora.takeIf { h -> h > 0 } ?: sbn.postTime)
+                val quien = if (grupo != null && it.autor != null) "${it.autor} · ${grupo.nombre}" else titulo
+                aviso(app, quien, it.texto, conContenido, it.hora.takeIf { h -> h > 0 } ?: sbn.postTime).copy(
+                    tipo = tipo, meMenciona = Remitente.menciona(it.texto, nombreMencion),
+                    remitente = Remitente.nombre(
+                        x.texto(Notification.EXTRA_TITLE), x.texto(Notification.EXTRA_CONVERSATION_TITLE), it.autor,
+                    ),
+                )
             }
         }
 
@@ -86,7 +92,8 @@ class Lector(private val reloj: () -> Long = System::currentTimeMillis) {
         if (titulo.isEmpty() && texto.isEmpty()) return emptyList()
         if (repetido("${sbn.key}|${n.`when`}|$titulo|$texto", SEIS_HORAS)) return emptyList()
         // En llamadas perdidas el texto suele ser el número o el nombre: siempre se envía.
-        return listOf(aviso(app, titulo, texto, conContenido || tipo == Tipo.LLAMADAS, sbn.postTime))
+        return listOf(aviso(app, titulo, texto, conContenido || tipo == Tipo.LLAMADAS, sbn.postTime)
+            .copy(tipo = tipo, meMenciona = Remitente.menciona(texto, nombreMencion)))
     }
 
     private fun llamadaEntrante(sbn: StatusBarNotification, app: String, titulo: String): List<Aviso> {
@@ -96,6 +103,48 @@ class Lector(private val reloj: () -> Long = System::currentTimeMillis) {
         val entrante = if (clase != 0) clase == 1 else n.fullScreenIntent != null
         if (!entrante || repetido("llamada|${sbn.packageName}|$titulo", UN_MINUTO)) return emptyList()
         return listOf(Aviso(app, "Incoming call", titulo.ifEmpty { "Unknown number" }, true, sbn.postTime))
+    }
+
+    /** Cuenta lo que sigue sin leer. Cada app quita su notificación cuando se lee el chat o el correo. */
+    fun pendientes(
+        activas: List<StatusBarNotification>, tipoDe: (String) -> Tipo?,
+        admiteGrupo: (Grupo) -> Boolean, mencion: String?,
+    ): Pendientes {
+        val cuenta = mutableMapOf<Tipo, Int>()
+        val conHijas = mutableSetOf<Tipo>()
+        val resumenes = mutableSetOf<Tipo>()
+        for (sbn in activas) {
+            val tipo = tipoDe(sbn.packageName) ?: continue
+            val n = sbn.notification
+            val fija = Notification.FLAG_ONGOING_EVENT or Notification.FLAG_FOREGROUND_SERVICE
+            if (n.flags and fija != 0 || n.category == Notification.CATEGORY_CALL || n.category in CATEGORIAS_RUIDO) continue
+            if (n.flags and Notification.FLAG_GROUP_SUMMARY != 0) { resumenes += tipo; continue }
+            conHijas += tipo
+            if (grupoDe(sbn)?.let(admiteGrupo) == false) continue
+            if (tipo == Tipo.WHATSAPP && mencion != null && textos(n.extras).none { Remitente.menciona(it, mencion) }) continue
+            cuenta.merge(tipo, 1, Int::plus)
+        }
+        // Algunas versiones de Teams y Outlook solo dejan el resumen.
+        fun de(t: Tipo) = cuenta[t] ?: if (t in resumenes && t !in conHijas) 1 else 0
+        return Pendientes(cuenta[Tipo.WHATSAPP] ?: 0, de(Tipo.TEAMS), de(Tipo.OUTLOOK))
+    }
+
+    private fun textos(x: Bundle): List<String> =
+        mensajes(x).map { it.texto } + listOfNotNull(x.texto(Notification.EXTRA_TEXT), x.texto(Notification.EXTRA_BIG_TEXT))
+
+    private fun tituloDe(x: Bundle) =
+        x.texto(Notification.EXTRA_CONVERSATION_TITLE)?.takeUnless(Remitente::esEtiqueta)
+            ?: x.texto(Notification.EXTRA_TITLE) ?: ""
+
+    private fun grupoDe(sbn: StatusBarNotification): Grupo? {
+        val x = sbn.notification.extras ?: return null
+        @Suppress("DEPRECATION")
+        if (x.getParcelableArray(Notification.EXTRA_MESSAGES).isNullOrEmpty()) return null
+        if (!x.getBoolean(Notification.EXTRA_IS_GROUP_CONVERSATION) &&
+            x.texto(Notification.EXTRA_CONVERSATION_TITLE) == null
+        ) return null
+        val nombre = tituloDe(x).replace(CONTADOR, "")
+        return Grupo(sbn.packageName, sbn.notification.shortcutId ?: nombre, nombre)
     }
 
     private fun aviso(app: String, titulo: String, texto: String, conContenido: Boolean, hora: Long) =

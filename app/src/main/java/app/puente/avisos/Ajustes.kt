@@ -24,6 +24,25 @@ class Ajustes(contexto: Context) {
         get() = p.getBoolean("activo", true)
         set(v) = p.edit().putBoolean("activo", v).apply()
 
+    /** Destinos: el canal elegido hacia el iPhone y la pantalla Mini OS. Los filtros son los mismos. */
+    var aIphone: Boolean
+        get() = p.getBoolean("aIphone", true)
+        set(v) = p.edit().putBoolean("aIphone", v).apply()
+
+    var aEsp32: Boolean
+        get() = p.getBoolean("aEsp32", false)
+        set(v) = p.edit().putBoolean("aEsp32", v).apply()
+
+    var esp32Direccion by Texto("esp32Direccion")
+    var esp32Nombre by Texto("esp32Nombre")
+
+    var soloMenciones: Boolean
+        get() = p.getBoolean("soloMenciones", true)
+        set(v) = p.edit().putBoolean("soloMenciones", v).apply()
+
+    /** Cómo aparece el usuario en las menciones de WhatsApp, sin la @. */
+    var nombreMencion by Texto("nombreMencion", "Fabian V.")
+
     var grupos: Boolean
         get() = p.getBoolean("grupos", true)
         set(v) = p.edit().putBoolean("grupos", v).apply()
@@ -61,13 +80,24 @@ class Ajustes(contexto: Context) {
             }
         }
 
+    /** ¿Se reenvía este grupo? Solo consulta; [registrarGrupo] además lo recuerda. */
+    fun admiteGrupo(g: Grupo): Boolean = synchronized(CANDADO) {
+        if (!grupos) return false
+        val conocido = buscarGrupo(g, gruposVistos) ?: return true
+        !conocido.bloqueado && conjuntos.none { !it.activo && conocido.grupo.clave in it.miembros }
+    }
+
+    private fun buscarGrupo(g: Grupo, vistos: List<GrupoVisto>): GrupoVisto? {
+        val mismo = vistos.filter { it.grupo.paquete == g.paquete && (it.grupo.id == g.id || it.grupo.nombre == g.nombre) }
+        // Con el identificador basta; el nombre solo sirve si una de las dos veces la app no dio identificador.
+        return mismo.find { it.grupo.id == g.id }
+            ?: mismo.find { it.grupo.id == it.grupo.nombre || g.id == g.nombre }
+    }
+
     /** Recuerda el grupo para poder elegirlo en la lista y dice si está bloqueado. */
     fun registrarGrupo(g: Grupo): Boolean = synchronized(CANDADO) {
         val antes = gruposVistos
-        val mismo = antes.filter { it.grupo.paquete == g.paquete && (it.grupo.id == g.id || it.grupo.nombre == g.nombre) }
-        // Con el identificador basta; el nombre solo sirve si una de las dos veces la app no dio identificador.
-        val conocido = mismo.find { it.grupo.id == g.id }
-            ?: mismo.find { it.grupo.id == it.grupo.nombre || g.id == g.nombre }
+        val conocido = buscarGrupo(g, antes)
         val bloqueado = conocido?.bloqueado ?: false
         val conjuntosAntes = conjuntos
         val id = if (g.id == g.nombre && conocido != null) conocido.grupo.id else g.id

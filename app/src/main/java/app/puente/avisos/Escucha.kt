@@ -16,15 +16,19 @@ class Escucha : NotificationListenerService() {
     private lateinit var ajustes: Ajustes
     @Volatile private var viva = true
     private var mando: Thread? = null
+    private lateinit var miniOs: MiniOs
 
     override fun onCreate() {
         super.onCreate()
         ajustes = Ajustes(this)
         mando = thread(name = "mando") { atenderTelegram() }
+        miniOs = MiniOs(ajustes, ::contarPendientes, { MiniOs.porBluetooth(this, ajustes.esp32Direccion) })
+        miniOs.iniciar()
     }
 
     override fun onDestroy() {
         viva = false
+        miniOs.detener()
         mando?.interrupt()
         hilo.shutdown()
         super.onDestroy()
@@ -40,7 +44,22 @@ class Escucha : NotificationListenerService() {
         presentes.forEach { procesar(it, enviar = false) }
     }
 
-    override fun onNotificationPosted(sbn: StatusBarNotification) = procesar(sbn, enviar = true)
+    override fun onNotificationPosted(sbn: StatusBarNotification) {
+        procesar(sbn, enviar = true)
+        miniOs.refrescar()
+    }
+
+    override fun onNotificationRemoved(sbn: StatusBarNotification) = miniOs.refrescar()
+
+    private fun contarPendientes(): Pendientes {
+        if (!ajustes.activo) return Pendientes()
+        val activas = runCatching { activeNotifications }.getOrNull() ?: return Pendientes()
+        val clasificador = clasificador()
+        return lector.pendientes(
+            activas.toList(), { clasificador.tipo(it)?.takeIf(ajustes::reenviar) }, ajustes::admiteGrupo,
+            ajustes.nombreMencion.takeIf { ajustes.soloMenciones },
+        )
+    }
 
     private fun procesar(sbn: StatusBarNotification, enviar: Boolean) {
         if (sbn.packageName == packageName || !ajustes.activo) return
@@ -48,9 +67,12 @@ class Escucha : NotificationListenerService() {
             ?: if (sbn.packageName in ajustes.otras) Tipo.OTRA else return
         if (!ajustes.reenviar(tipo)) return
         val nombre = if (tipo == Tipo.OTRA) nombreDe(sbn) else tipo.etiqueta
-        lector.leer(sbn, tipo, nombre, ajustes.contenido(tipo)) { !ajustes.registrarGrupo(it) && ajustes.grupos }
+        lector.leer(sbn, tipo, nombre, ajustes.contenido(tipo), ajustes.nombreMencion) { !ajustes.registrarGrupo(it) && ajustes.grupos }
             .filter { enviar }
-            .forEach { aviso -> hilo.execute { Reenvio.enviar(applicationContext, aviso) } }
+            .forEach { aviso ->
+                miniOs.enviar(aviso)
+                if (ajustes.aIphone) hilo.execute { Reenvio.enviar(applicationContext, aviso) }
+            }
     }
 
     private fun atenderTelegram() {

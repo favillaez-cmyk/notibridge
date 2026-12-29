@@ -2,6 +2,7 @@ package app.puente.avisos
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.bluetooth.BluetoothManager
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.DialogInterface
@@ -9,7 +10,10 @@ import android.content.Intent
 import android.content.pm.LauncherApps
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.os.PowerManager
 import android.provider.Settings
 import android.view.View
@@ -36,6 +40,25 @@ class MainActivity : AppCompatActivity() {
         if (!dado) avisar("SMS can’t be sent without that permission")
     }
 
+    private val permisoBluetooth = registerForActivityResult(ActivityResultContracts.RequestPermission()) { dado ->
+        if (dado) elegirPantalla() else {
+            v.aEsp32.isChecked = false
+            avisar("The screen can’t be used without the Bluetooth permission")
+        }
+    }
+    private val reloj = Handler(Looper.getMainLooper())
+    private val refrescarEstado = object : Runnable {
+        override fun run() {
+            v.estadoEsp32.text = MiniOs.estado
+            reloj.postDelayed(this, 1_000)
+        }
+    }
+
+    override fun onPause() {
+        reloj.removeCallbacks(refrescarEstado)
+        super.onPause()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         ajustes = Ajustes(this)
@@ -52,6 +75,7 @@ class MainActivity : AppCompatActivity() {
         v.btnBateria.setOnClickListener { pedirBateria() }
 
         prepararCanal()
+        prepararPantalla()
         v.btnOtras.setOnClickListener { elegirOtras() }
         v.btnGrupos.setOnClickListener { elegirGrupos() }
         v.btnConjunto.setOnClickListener { editarConjunto(null) }
@@ -70,6 +94,10 @@ class MainActivity : AppCompatActivity() {
         // Pudieron cambiar desde Telegram.
         v.activo.isChecked = ajustes.activo
         v.grupos.isChecked = ajustes.grupos
+        v.aIphone.isChecked = ajustes.aIphone
+        v.aEsp32.isChecked = ajustes.aEsp32
+        reloj.removeCallbacks(refrescarEstado)
+        refrescarEstado.run()
         v.apps.removeAllViews()
         Tipo.entries.forEach(::agregarFila)
         mostrarGrupos()
@@ -117,6 +145,56 @@ class MainActivity : AppCompatActivity() {
                 envio.detectarChat().also { ajustes.telegramChat = it; Mando(ajustes, envio).enviarMenu() }
             }) { v.telegramChat.setText(it); avisar("Chat found. Check the buttons in Telegram.") }
         }
+    }
+
+    private fun prepararPantalla() {
+        v.aIphone.setOnCheckedChangeListener { _, si -> ajustes.aIphone = si }
+        v.aEsp32.setOnCheckedChangeListener { _, si ->
+            ajustes.aEsp32 = si
+            if (si && (ajustes.esp32Direccion.isEmpty() || !puedeBluetooth())) pedirPantalla()
+        }
+        v.soloMenciones.isChecked = ajustes.soloMenciones
+        v.nombreMencion.isVisible = ajustes.soloMenciones
+        v.soloMenciones.setOnCheckedChangeListener { _, si ->
+            ajustes.soloMenciones = si
+            v.nombreMencion.isVisible = si
+        }
+        enlazar(v.nombreMencion, ajustes::nombreMencion)
+        v.btnEsp32.setOnClickListener { pedirPantalla() }
+        mostrarPantallaElegida()
+    }
+
+    private fun mostrarPantallaElegida() {
+        v.btnEsp32.text = ajustes.esp32Nombre.ifEmpty { getString(R.string.esp32_elegir) }
+    }
+
+    private fun puedeBluetooth() = Build.VERSION.SDK_INT < 31 ||
+        checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
+
+    private fun pedirPantalla() {
+        if (puedeBluetooth()) elegirPantalla()
+        else permisoBluetooth.launch(Manifest.permission.BLUETOOTH_CONNECT)
+    }
+
+    @SuppressLint("MissingPermission") // Solo se llama con el permiso concedido.
+    private fun elegirPantalla() {
+        val vinculados = getSystemService(BluetoothManager::class.java)?.adapter?.bondedDevices.orEmpty()
+            .map { (it.name ?: it.address) to it.address }.sortedBy { !it.first.startsWith("ESP32") }
+        val dialogo = MaterialAlertDialogBuilder(this).setTitle(R.string.esp32_elegir)
+        val cancelar = { if (ajustes.esp32Direccion.isEmpty()) v.aEsp32.isChecked = false }
+        if (vinculados.isEmpty()) dialogo.setMessage(R.string.esp32_sin_vincular)
+        else dialogo.setItems(vinculados.map { it.first }.toTypedArray()) { _, i ->
+            ajustes.esp32Nombre = vinculados[i].first
+            ajustes.esp32Direccion = vinculados[i].second
+            v.aEsp32.isChecked = true
+            mostrarPantallaElegida()
+        }
+        dialogo.setNegativeButton("Cancel") { _, _ -> cancelar() }.setOnCancelListener { cancelar() }
+            .setNeutralButton("Bluetooth settings") { _, _ ->
+                cancelar()
+                startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
+            }
+            .show()
     }
 
     private fun mostrarCanal() {

@@ -14,7 +14,8 @@
 </com.google.android.material.card.MaterialCardView>
 <com.google.android.material.card.MaterialCardView style="@style/Seccion">
 <LinearLayout style="@style/Columna">
-<TextView style="@style/Rotulo" android:text="2. How alerts reach your iPhone" />
+<TextView style="@style/Rotulo" android:text="2. iPhone" />
+<com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/aIphone" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Send to my iPhone" />
 <RadioGroup android:id="@+id/canales" android:layout_width="match_parent" android:layout_height="wrap_content">
 <RadioButton android:id="@+id/canalNtfy" android:layout_width="match_parent" android:layout_height="48dp" android:text="ntfy (free, no account)" />
 <RadioButton android:id="@+id/canalTelegram" android:layout_width="match_parent" android:layout_height="48dp" android:text="Telegram (free, with control buttons)" />
@@ -48,7 +49,19 @@
 </com.google.android.material.card.MaterialCardView>
 <com.google.android.material.card.MaterialCardView style="@style/Seccion">
 <LinearLayout style="@style/Columna">
-<TextView style="@style/Rotulo" android:text="3. What gets forwarded" />
+<TextView style="@style/Rotulo" android:text="3. Mini OS screen (ESP32)" />
+<com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/aEsp32" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Send to the screen" />
+<TextView android:id="@+id/estadoEsp32" style="@style/Nota" />
+<com.google.android.material.button.MaterialButton android:id="@+id/btnEsp32" style="?attr/materialButtonOutlinedStyle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/esp32_elegir" />
+<com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/soloMenciones" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="WhatsApp: only messages that mention me" />
+<EditText android:id="@+id/nombreMencion" style="@style/Campo" android:hint="Your name in WhatsApp mentions" />
+<TextView style="@style/Nota" android:text="@string/esp32_nota" />
+</LinearLayout>
+</com.google.android.material.card.MaterialCardView>
+<com.google.android.material.card.MaterialCardView style="@style/Seccion">
+<LinearLayout style="@style/Columna">
+<TextView style="@style/Rotulo" android:text="4. What gets forwarded" />
+<TextView style="@style/Nota" android:text="These choices apply to both the iPhone and the screen." />
 <LinearLayout android:id="@+id/apps" style="@style/Columna" />
 <com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/grupos" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Include group chats" />
 <com.google.android.material.button.MaterialButton android:id="@+id/btnGrupos" style="?attr/materialButtonOutlinedStyle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/grupos" />

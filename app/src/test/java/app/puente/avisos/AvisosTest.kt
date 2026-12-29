@@ -238,7 +238,7 @@ class AvisosTest {
         luz.enviar(Aviso("Calls", "Incoming call", "Ana", true, 0))
         pendientes = emptySet()
         luz.refrescar()
-        esperar { recibido.toString() == "\nLED|WT\nRING\nLED|\n" }
+        esperar { recibido.toString() == "\nLED|WT\nNEW|W\nRING\nLED|\n" }
         luz.detener()
     }
 

@@ -7,10 +7,15 @@
 //
 // Solo escucha. NotiBridge manda una línea por mensaje:
 //   LED|WO   tipos con avisos sin leer (vacío = ninguno); se repite cada 10 s
+//   NEW|W    acaba de llegar un aviso de ese tipo
 //   RING     está entrando una llamada
 //   PING     sin efecto
 //
-// Al encender muestra rojo, verde y azul para comprobar los cables.
+// Verde fijo y suave: nada pendiente. Apagado: aún no hay noticias del teléfono.
+// Botón RESET de la placa: da por vistos los avisos de ahora y vuelve al verde fijo.
+// No borra nada en el teléfono; un aviso nuevo vuelve a encender su color.
+//
+// Al recibir corriente muestra rojo, verde y azul para comprobar los cables.
 // Se carga por USB sin desconectar nada (el HC-05 no usa los pines 0 y 1).
 
 #include <SoftwareSerial.h>
@@ -30,13 +35,23 @@ const Color COLORES[] = {
 };
 const byte TIPOS = sizeof(COLORES) / sizeof(COLORES[0]);
 
+const byte VERDE_REPOSO = 40;
+const byte TODOS = (1 << TIPOS) - 1;
+
 const unsigned long ENCENDIDO_MS = 600, APAGADO_MS = 400;
 const unsigned long LLAMADA_MS = 20000;              // parpadeo rápido tras RING
-const unsigned long SIN_SENAL_MS = 30UL * 60 * 1000; // sin noticias del teléfono: se apaga
+const unsigned long SIN_SENAL_MS = 2UL * 60 * 60 * 1000; // sin noticias del teléfono: se apaga
 
 SoftwareSerial hc05(PIN_HC05_TXD, PIN_SIN_USO);
 
-byte pendientes = 0;   // un bit por cada entrada de COLORES
+// Esta memoria sobrevive al botón RESET, pero no a un corte de corriente: así se distinguen.
+const unsigned long MARCA = 0x4E4F5449;
+unsigned long marca __attribute__((section(".noinit")));
+
+// Un bit por cada entrada de COLORES.
+byte pendientes = 0;   // lo que muestra la luz
+byte vistos = 0;       // sin leer en el teléfono, pero limpiado con el botón
+bool conNoticias = false;
 byte actual = 0;       // color que se está mostrando
 bool encendido = false;
 unsigned long cambioMs = 0, senalMs = 0, llamadaMs = 0;
@@ -52,22 +67,39 @@ void poner(byte r, byte g, byte b) {
   analogWrite(PIN_B, b);
 }
 
+void recibido() {
+  senalMs = millis();
+  conNoticias = true;
+}
+
+byte bitDe(char tipo) {
+  for (byte i = 0; i < TIPOS; ++i) if (COLORES[i].tipo == tipo) return 1 << i;
+  return 0;
+}
+
 void procesar(const char* t) {
   if (strcmp(t, "PING") == 0) {
-    senalMs = millis();
+    recibido();
   } else if (strcmp(t, "RING") == 0) {
-    senalMs = llamadaMs = millis();
+    recibido();
+    llamadaMs = millis();
     llamando = true;
   } else if (strncmp(t, "LED|", 4) == 0) {
     byte nuevos = 0;
     for (const char* p = t + 4; *p; ++p) {
-      byte i = 0;
-      while (i < TIPOS && COLORES[i].tipo != *p) ++i;
-      if (i == TIPOS) return;   // línea dañada: se espera a la siguiente
-      nuevos |= 1 << i;
+      const byte bit = bitDe(*p);
+      if (!bit) return;   // línea dañada: se espera a la siguiente
+      nuevos |= bit;
     }
-    senalMs = millis();
-    pendientes = nuevos;
+    recibido();
+    vistos &= nuevos;     // lo ya leído en el teléfono deja de estar «visto»
+    pendientes = nuevos & ~vistos;
+  } else if (strncmp(t, "NEW|", 4) == 0 && t[4] && !t[5]) {
+    const byte bit = bitDe(t[4]);
+    if (!bit) return;
+    recibido();
+    vistos &= ~bit;
+    pendientes |= bit;
   }
 }
 
@@ -100,10 +132,13 @@ void mostrar() {
     encendido = false;
     cambioMs = ahora;
   }
-  if (pendientes && ahora - senalMs > SIN_SENAL_MS) pendientes = 0;
+  if (conNoticias && ahora - senalMs > SIN_SENAL_MS) {
+    conNoticias = false;
+    pendientes = 0;
+  }
   if (!pendientes) {
     encendido = false;
-    poner(0, 0, 0);
+    poner(0, conNoticias ? VERDE_REPOSO : 0, 0);
     return;
   }
   if (ahora - cambioMs < (encendido ? ENCENDIDO_MS : APAGADO_MS)) return;
@@ -121,10 +156,16 @@ void setup() {
   pinMode(PIN_R, OUTPUT);
   pinMode(PIN_G, OUTPUT);
   pinMode(PIN_B, OUTPUT);
-  poner(255, 0, 0); delay(500);
-  poner(0, 255, 0); delay(500);
-  poner(0, 0, 255); delay(500);
-  poner(0, 0, 0);
+  if (marca == MARCA) {   // se pulsó RESET
+    vistos = TODOS;
+    conNoticias = true;   // verde desde ya, sin esperar al teléfono
+  } else {
+    marca = MARCA;
+    poner(255, 0, 0); delay(500);
+    poner(0, 255, 0); delay(500);
+    poner(0, 0, 255); delay(500);
+    poner(0, 0, 0);
+  }
   hc05.begin(9600);   // velocidad de fábrica del HC-05
 }
 

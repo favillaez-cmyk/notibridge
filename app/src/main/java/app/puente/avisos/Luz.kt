@@ -16,22 +16,25 @@ class Luz(
     override val consejo = "Check that the light has power and is paired."
     override fun publicar(estado: String) { Luz.estado = estado }
 
-    /** Lo pendiente ya lo cuenta [pendientes]; aquí solo importa que está sonando una llamada. */
-    override fun enviar(a: Aviso) { if (conectado && a.urgente) encolar("RING\n") }
+    /** El color sale de [pendientes]; el aviso de «nuevo» lo reactiva si se limpió con el botón del Nano. */
+    override fun enviar(a: Aviso) {
+        if (!conectado) return
+        if (a.urgente) encolar("RING\n") else a.tipo?.let { encolar("NEW|${letra(it)}\n") }
+    }
 
     companion object {
         @Volatile var estado = APAGADO
             private set
 
-        fun linea(tipos: Set<Tipo>) = "LED|" + tipos.sorted().joinToString("") {
-            when (it) {
-                Tipo.WHATSAPP -> "W"
-                Tipo.LLAMADAS -> "C"
-                Tipo.SMS -> "S"
-                Tipo.OUTLOOK -> "O"
-                Tipo.TEAMS -> "T"
-                Tipo.OTRA -> "X"
-            }
-        } + "\n"
+        fun linea(tipos: Set<Tipo>) = "LED|" + tipos.sorted().joinToString("", transform = ::letra) + "\n"
+
+        private fun letra(t: Tipo) = when (t) {
+            Tipo.WHATSAPP -> "W"
+            Tipo.LLAMADAS -> "C"
+            Tipo.SMS -> "S"
+            Tipo.OUTLOOK -> "O"
+            Tipo.TEAMS -> "T"
+            Tipo.OTRA -> "X"
+        }
     }
 }

@@ -7,9 +7,20 @@ App Android que reenvía notificaciones (WhatsApp, llamadas, SMS, Outlook, Teams
 - Reenvía cada tipo de aviso por separado, con o sin el texto del mensaje. De fábrica, Outlook y Teams envían solo el remitente o título.
 - Bloquea grupos concretos o conjuntos de grupos: siguen sonando en el Android, pero no se reenvían.
 - Con Telegram, el bot muestra botones para encender o apagar cada tipo y cada conjunto. Solo obedece al chat configurado.
-- Los destinos (iPhone, pantalla o ambos) se eligen en la app o con los botones de Telegram, y comparten los mismos filtros.
+- Los destinos (iPhone, pantalla y luz) se eligen en la app o con los botones de Telegram, y comparten los mismos filtros.
 - Habla con la pantalla por Bluetooth con el protocolo del firmware `ESP32_MiniOS2`, sin cambiarlo. Sustituye a la app «Mini OS 2.0»: la pantalla admite una sola conexión.
 - Si no hay red, guarda el aviso y lo reintenta durante 12 horas.
+
+## Luz con Arduino Nano
+
+`arduino/NotiLed/NotiLed.ino` parpadea un color por cada app con avisos sin leer. Lleva un Arduino Nano, un HC-05 y un LED RGB de cátodo común con resistencias en la placa.
+
+| Módulo | Conexiones |
+| --- | --- |
+| LED | R a D9, G a D10, B a D11, GND a GND |
+| HC-05 | VCC a 5V, GND a GND, TXD a D2; RXD, STATE y EN sin conectar |
+
+Colores: WhatsApp verde, Outlook azul, Teams morado, SMS amarillo, llamada perdida rojo, otras apps blanco. Una llamada entrante parpadea en rojo rápido.
 
 ## Compilar
 
@@ -35,7 +46,8 @@ Todo está en `app/src/main/java/app/puente/avisos/`:
 | `Lector.kt` | Las convierte en avisos y descarta ruido y repetidas |
 | `Envio.kt`, `Reenvio.kt` | Envío por cada canal y reintentos |
 | `Mando.kt` | Botones de Telegram |
-| `MiniOs.kt`, `Remitente.kt` | Enlace Bluetooth con la pantalla, nombres y menciones |
+| `Enlace.kt`, `MiniOs.kt`, `Luz.kt` | Enlace Bluetooth con la pantalla y la luz |
+| `Remitente.kt` | Nombres y menciones de WhatsApp |
 | `Ajustes.kt` | Configuración, grupos y conjuntos |
 | `MainActivity.kt` | Pantalla |
 

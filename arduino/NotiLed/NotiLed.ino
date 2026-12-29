@@ -1,0 +1,134 @@
+// NotiLed: luz de avisos para NotiBridge.
+// Arduino Nano + HC-05 + módulo LED RGB de cátodo común (con resistencias en la placa).
+//
+// Conexiones:
+//   LED   R -> D9    G -> D10    B -> D11    GND -> GND
+//   HC-05 VCC -> 5V  GND -> GND  TXD -> D2   (RXD, STATE y EN quedan sin conectar)
+//
+// Solo escucha. NotiBridge manda una línea por mensaje:
+//   LED|WO   tipos con avisos sin leer (vacío = ninguno); se repite cada 10 s
+//   RING     está entrando una llamada
+//   PING     sin efecto
+//
+// Al encender muestra rojo, verde y azul para comprobar los cables.
+// Se carga por USB sin desconectar nada (el HC-05 no usa los pines 0 y 1).
+
+#include <SoftwareSerial.h>
+
+const byte PIN_HC05_TXD = 2;
+const byte PIN_SIN_USO = 3;   // SoftwareSerial pide un pin de salida; no se conecta
+const byte PIN_R = 9, PIN_G = 10, PIN_B = 11;
+
+struct Color { char tipo; byte r, g, b; };
+const Color COLORES[] = {
+  {'C', 255, 0, 0},      // llamada perdida: rojo
+  {'W', 0, 255, 0},      // WhatsApp: verde
+  {'S', 255, 110, 0},    // SMS: amarillo
+  {'O', 0, 0, 255},      // Outlook: azul
+  {'T', 170, 0, 255},    // Teams: morado
+  {'X', 255, 160, 160},  // otras apps: blanco
+};
+const byte TIPOS = sizeof(COLORES) / sizeof(COLORES[0]);
+
+const unsigned long ENCENDIDO_MS = 600, APAGADO_MS = 400;
+const unsigned long LLAMADA_MS = 20000;              // parpadeo rápido tras RING
+const unsigned long SIN_SENAL_MS = 30UL * 60 * 1000; // sin noticias del teléfono: se apaga
+
+SoftwareSerial hc05(PIN_HC05_TXD, PIN_SIN_USO);
+
+byte pendientes = 0;   // un bit por cada entrada de COLORES
+byte actual = 0;       // color que se está mostrando
+bool encendido = false;
+unsigned long cambioMs = 0, senalMs = 0, llamadaMs = 0;
+bool llamando = false;
+
+char linea[24];
+byte largo = 0;
+bool demasiado = false;
+
+void poner(byte r, byte g, byte b) {
+  analogWrite(PIN_R, r);
+  analogWrite(PIN_G, g);
+  analogWrite(PIN_B, b);
+}
+
+void procesar(const char* t) {
+  if (strcmp(t, "PING") == 0) {
+    senalMs = millis();
+  } else if (strcmp(t, "RING") == 0) {
+    senalMs = llamadaMs = millis();
+    llamando = true;
+  } else if (strncmp(t, "LED|", 4) == 0) {
+    byte nuevos = 0;
+    for (const char* p = t + 4; *p; ++p) {
+      byte i = 0;
+      while (i < TIPOS && COLORES[i].tipo != *p) ++i;
+      if (i == TIPOS) return;   // línea dañada: se espera a la siguiente
+      nuevos |= 1 << i;
+    }
+    senalMs = millis();
+    pendientes = nuevos;
+  }
+}
+
+void leer() {
+  while (hc05.available()) {
+    const char c = hc05.read();
+    if (c == '\r') continue;
+    if (c == '\n') {
+      linea[largo] = 0;
+      if (!demasiado) procesar(linea);
+      largo = 0;
+      demasiado = false;
+    } else if (largo < sizeof(linea) - 1) {
+      linea[largo++] = c;
+    } else {
+      demasiado = true;
+    }
+  }
+}
+
+// Parpadea un color por cada tipo pendiente, uno tras otro.
+void mostrar() {
+  const unsigned long ahora = millis();
+  if (llamando) {
+    if (ahora - llamadaMs < LLAMADA_MS) {
+      poner((ahora / 120) % 2 ? 255 : 0, 0, 0);
+      return;
+    }
+    llamando = false;
+    encendido = false;
+    cambioMs = ahora;
+  }
+  if (pendientes && ahora - senalMs > SIN_SENAL_MS) pendientes = 0;
+  if (!pendientes) {
+    encendido = false;
+    poner(0, 0, 0);
+    return;
+  }
+  if (ahora - cambioMs < (encendido ? ENCENDIDO_MS : APAGADO_MS)) return;
+  cambioMs = ahora;
+  encendido = !encendido;
+  if (!encendido) {
+    poner(0, 0, 0);
+    return;
+  }
+  do actual = (actual + 1) % TIPOS; while (!(pendientes & (1 << actual)));
+  poner(COLORES[actual].r, COLORES[actual].g, COLORES[actual].b);
+}
+
+void setup() {
+  pinMode(PIN_R, OUTPUT);
+  pinMode(PIN_G, OUTPUT);
+  pinMode(PIN_B, OUTPUT);
+  poner(255, 0, 0); delay(500);
+  poner(0, 255, 0); delay(500);
+  poner(0, 0, 255); delay(500);
+  poner(0, 0, 0);
+  hc05.begin(9600);   // velocidad de fábrica del HC-05
+}
+
+void loop() {
+  leer();
+  mostrar();
+}

@@ -24,7 +24,7 @@ class Ajustes(contexto: Context) {
         get() = p.getBoolean("activo", true)
         set(v) = p.edit().putBoolean("activo", v).apply()
 
-    /** Destinos: el canal elegido hacia el iPhone y la pantalla Mini OS. Los filtros son los mismos. */
+    /** Destinos: el canal elegido hacia el iPhone la pantalla Mini OS y la luz. Los filtros son los mismos. */
     var aIphone: Boolean
         get() = p.getBoolean("aIphone", true)
         set(v) = p.edit().putBoolean("aIphone", v).apply()
@@ -35,6 +35,13 @@ class Ajustes(contexto: Context) {
 
     var esp32Direccion by Texto("esp32Direccion")
     var esp32Nombre by Texto("esp32Nombre")
+
+    var aLuz: Boolean
+        get() = p.getBoolean("aLuz", false)
+        set(v) = p.edit().putBoolean("aLuz", v).apply()
+
+    var luzDireccion by Texto("luzDireccion")
+    var luzNombre by Texto("luzNombre")
 
     var soloMenciones: Boolean
         get() = p.getBoolean("soloMenciones", true)

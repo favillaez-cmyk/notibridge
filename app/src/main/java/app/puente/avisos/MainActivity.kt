@@ -17,6 +17,8 @@ import android.os.Looper
 import android.os.PowerManager
 import android.provider.Settings
 import android.view.View
+import android.widget.Button
+import android.widget.CompoundButton
 import android.widget.EditText
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
@@ -41,15 +43,25 @@ class MainActivity : AppCompatActivity() {
     }
 
     private val permisoBluetooth = registerForActivityResult(ActivityResultContracts.RequestPermission()) { dado ->
-        if (dado) elegirPantalla() else {
-            v.aEsp32.isChecked = false
-            avisar("The screen can’t be used without the Bluetooth permission")
+        if (dado) elegirAparato() else {
+            pidiendo.interruptor.isChecked = false
+            avisar("This can’t be used without the Bluetooth permission")
         }
     }
+
+    /** Un aparato Bluetooth: la pantalla o la luz. */
+    private class Aparato(
+        val interruptor: CompoundButton, val boton: Button, val titulo: Int, val sinVincular: Int, val prefijo: String,
+        val direccion: KMutableProperty0<String>, val nombre: KMutableProperty0<String>,
+    )
+    private lateinit var pantalla: Aparato
+    private lateinit var luz: Aparato
+    private lateinit var pidiendo: Aparato
     private val reloj = Handler(Looper.getMainLooper())
     private val refrescarEstado = object : Runnable {
         override fun run() {
             v.estadoEsp32.text = MiniOs.estado
+            v.estadoLuz.text = Luz.estado
             reloj.postDelayed(this, 1_000)
         }
     }
@@ -75,7 +87,7 @@ class MainActivity : AppCompatActivity() {
         v.btnBateria.setOnClickListener { pedirBateria() }
 
         prepararCanal()
-        prepararPantalla()
+        prepararAparatos()
         v.btnOtras.setOnClickListener { elegirOtras() }
         v.btnGrupos.setOnClickListener { elegirGrupos() }
         v.btnConjunto.setOnClickListener { editarConjunto(null) }
@@ -96,6 +108,7 @@ class MainActivity : AppCompatActivity() {
         v.grupos.isChecked = ajustes.grupos
         v.aIphone.isChecked = ajustes.aIphone
         v.aEsp32.isChecked = ajustes.aEsp32
+        v.aLuz.isChecked = ajustes.aLuz
         reloj.removeCallbacks(refrescarEstado)
         refrescarEstado.run()
         v.apps.removeAllViews()
@@ -147,12 +160,18 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun prepararPantalla() {
+    private fun prepararAparatos() {
         v.aIphone.setOnCheckedChangeListener { _, si -> ajustes.aIphone = si }
-        v.aEsp32.setOnCheckedChangeListener { _, si ->
-            ajustes.aEsp32 = si
-            if (si && (ajustes.esp32Direccion.isEmpty() || !puedeBluetooth())) pedirPantalla()
-        }
+        pantalla = Aparato(
+            v.aEsp32, v.btnEsp32, R.string.esp32_elegir, R.string.esp32_sin_vincular, "ESP32",
+            ajustes::esp32Direccion, ajustes::esp32Nombre,
+        )
+        luz = Aparato(
+            v.aLuz, v.btnLuz, R.string.luz_elegir, R.string.luz_sin_vincular, "HC-0",
+            ajustes::luzDireccion, ajustes::luzNombre,
+        )
+        preparar(pantalla, ajustes::aEsp32)
+        preparar(luz, ajustes::aLuz)
         v.soloMenciones.isChecked = ajustes.soloMenciones
         v.nombreMencion.isVisible = ajustes.soloMenciones
         v.soloMenciones.setOnCheckedChangeListener { _, si ->
@@ -160,34 +179,39 @@ class MainActivity : AppCompatActivity() {
             v.nombreMencion.isVisible = si
         }
         enlazar(v.nombreMencion, ajustes::nombreMencion)
-        v.btnEsp32.setOnClickListener { pedirPantalla() }
-        mostrarPantallaElegida()
     }
 
-    private fun mostrarPantallaElegida() {
-        v.btnEsp32.text = ajustes.esp32Nombre.ifEmpty { getString(R.string.esp32_elegir) }
+    private fun preparar(a: Aparato, encendido: KMutableProperty0<Boolean>) {
+        a.interruptor.setOnCheckedChangeListener { _, si ->
+            encendido.set(si)
+            if (si && (a.direccion.get().isEmpty() || !puedeBluetooth())) pedirAparato(a)
+        }
+        a.boton.setOnClickListener { pedirAparato(a) }
+        a.boton.text = a.nombre.get().ifEmpty { getString(a.titulo) }
     }
 
     private fun puedeBluetooth() = Build.VERSION.SDK_INT < 31 ||
         checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
 
-    private fun pedirPantalla() {
-        if (puedeBluetooth()) elegirPantalla()
+    private fun pedirAparato(a: Aparato) {
+        pidiendo = a
+        if (puedeBluetooth()) elegirAparato()
         else permisoBluetooth.launch(Manifest.permission.BLUETOOTH_CONNECT)
     }
 
     @SuppressLint("MissingPermission") // Solo se llama con el permiso concedido.
-    private fun elegirPantalla() {
+    private fun elegirAparato() {
+        val a = pidiendo
         val vinculados = getSystemService(BluetoothManager::class.java)?.adapter?.bondedDevices.orEmpty()
-            .map { (it.name ?: it.address) to it.address }.sortedBy { !it.first.startsWith("ESP32") }
-        val dialogo = MaterialAlertDialogBuilder(this).setTitle(R.string.esp32_elegir)
-        val cancelar = { if (ajustes.esp32Direccion.isEmpty()) v.aEsp32.isChecked = false }
-        if (vinculados.isEmpty()) dialogo.setMessage(R.string.esp32_sin_vincular)
+            .map { (it.name ?: it.address) to it.address }.sortedBy { !it.first.startsWith(a.prefijo) }
+        val dialogo = MaterialAlertDialogBuilder(this).setTitle(a.titulo)
+        val cancelar = { if (a.direccion.get().isEmpty()) a.interruptor.isChecked = false }
+        if (vinculados.isEmpty()) dialogo.setMessage(a.sinVincular)
         else dialogo.setItems(vinculados.map { it.first }.toTypedArray()) { _, i ->
-            ajustes.esp32Nombre = vinculados[i].first
-            ajustes.esp32Direccion = vinculados[i].second
-            v.aEsp32.isChecked = true
-            mostrarPantallaElegida()
+            a.nombre.set(vinculados[i].first)
+            a.direccion.set(vinculados[i].second)
+            a.interruptor.isChecked = true
+            a.boton.text = vinculados[i].first
         }
         dialogo.setNegativeButton("Cancel") { _, _ -> cancelar() }.setOnCancelListener { cancelar() }
             .setNeutralButton("Bluetooth settings") { _, _ ->

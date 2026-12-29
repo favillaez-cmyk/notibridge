@@ -16,19 +16,25 @@ class Escucha : NotificationListenerService() {
     private lateinit var ajustes: Ajustes
     @Volatile private var viva = true
     private var mando: Thread? = null
-    private lateinit var miniOs: MiniOs
+    private var enlaces = emptyList<Enlace>()
 
     override fun onCreate() {
         super.onCreate()
         ajustes = Ajustes(this)
         mando = thread(name = "mando") { atenderTelegram() }
-        miniOs = MiniOs(ajustes, ::contarPendientes, { MiniOs.porBluetooth(this, ajustes.esp32Direccion) })
-        miniOs.iniciar()
+        val abrir = { direccion: String -> Enlace.porBluetooth(this, direccion) }
+        val pantalla = MiniOs(ajustes, {
+            val n = contarPendientes(ajustes.nombreMencion.takeIf { ajustes.soloMenciones })
+            Pendientes(n[Tipo.WHATSAPP] ?: 0, n[Tipo.TEAMS] ?: 0, n[Tipo.OUTLOOK] ?: 0)
+        }, abrir)
+        val luz = Luz(ajustes, { contarPendientes(null).keys }, abrir)
+        enlaces = listOf(pantalla, luz)
+        enlaces.forEach(Enlace::iniciar)
     }
 
     override fun onDestroy() {
         viva = false
-        miniOs.detener()
+        enlaces.forEach(Enlace::detener)
         mando?.interrupt()
         hilo.shutdown()
         super.onDestroy()
@@ -46,18 +52,21 @@ class Escucha : NotificationListenerService() {
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         procesar(sbn, enviar = true)
-        miniOs.refrescar()
+        enlaces.forEach(Enlace::refrescar)
     }
 
-    override fun onNotificationRemoved(sbn: StatusBarNotification) = miniOs.refrescar()
+    override fun onNotificationRemoved(sbn: StatusBarNotification) = enlaces.forEach(Enlace::refrescar)
 
-    private fun contarPendientes(): Pendientes {
-        if (!ajustes.activo) return Pendientes()
-        val activas = runCatching { activeNotifications }.getOrNull() ?: return Pendientes()
+    /** Avisos sin leer por tipo, con los mismos filtros que el iPhone. [mencion]: solo WhatsApp que lo mencionen. */
+    private fun contarPendientes(mencion: String?): Map<Tipo, Int> {
+        if (!ajustes.activo) return emptyMap()
+        val activas = runCatching { activeNotifications }.getOrNull() ?: return emptyMap()
         val clasificador = clasificador()
+        val otras = ajustes.otras
         return lector.pendientes(
-            activas.toList(), { clasificador.tipo(it)?.takeIf(ajustes::reenviar) }, ajustes::admiteGrupo,
-            ajustes.nombreMencion.takeIf { ajustes.soloMenciones },
+            activas.toList(),
+            { (clasificador.tipo(it) ?: if (it in otras) Tipo.OTRA else null)?.takeIf(ajustes::reenviar) },
+            ajustes::admiteGrupo, mencion,
         )
     }
 
@@ -70,7 +79,7 @@ class Escucha : NotificationListenerService() {
         lector.leer(sbn, tipo, nombre, ajustes.contenido(tipo), ajustes.nombreMencion) { !ajustes.registrarGrupo(it) && ajustes.grupos }
             .filter { enviar }
             .forEach { aviso ->
-                miniOs.enviar(aviso)
+                enlaces.forEach { it.enviar(aviso) }
                 if (ajustes.aIphone) hilo.execute { Reenvio.enviar(applicationContext, aviso) }
             }
     }

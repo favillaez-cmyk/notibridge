@@ -60,8 +60,17 @@
 </com.google.android.material.card.MaterialCardView>
 <com.google.android.material.card.MaterialCardView style="@style/Seccion">
 <LinearLayout style="@style/Columna">
-<TextView style="@style/Rotulo" android:text="4. What gets forwarded" />
-<TextView style="@style/Nota" android:text="These choices apply to both the iPhone and the screen." />
+<TextView style="@style/Rotulo" android:text="4. Light (Arduino)" />
+<com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/aLuz" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Send to the light" />
+<TextView android:id="@+id/estadoLuz" style="@style/Nota" />
+<com.google.android.material.button.MaterialButton android:id="@+id/btnLuz" style="?attr/materialButtonOutlinedStyle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/luz_elegir" />
+<TextView style="@style/Nota" android:text="@string/luz_nota" />
+</LinearLayout>
+</com.google.android.material.card.MaterialCardView>
+<com.google.android.material.card.MaterialCardView style="@style/Seccion">
+<LinearLayout style="@style/Columna">
+<TextView style="@style/Rotulo" android:text="5. What gets forwarded" />
+<TextView style="@style/Nota" android:text="These choices apply to the iPhone, the screen and the light." />
 <LinearLayout android:id="@+id/apps" style="@style/Columna" />
 <com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/grupos" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Include group chats" />
 <com.google.android.material.button.MaterialButton android:id="@+id/btnGrupos" style="?attr/materialButtonOutlinedStyle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/grupos" />

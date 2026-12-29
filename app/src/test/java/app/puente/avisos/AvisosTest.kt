@@ -179,11 +179,12 @@ class AvisosTest {
         val c = Clasificador(null, null)
         fun contar(mencion: String? = "Fabian V.") =
             lector.pendientes(activas, { c.tipo(it)?.takeIf(a::reenviar) }, a::admiteGrupo, mencion)
-        assertEquals(Pendientes(1, 1, 1), contar())
-        assertEquals(Pendientes(2, 1, 1), contar(null))
+        assertEquals(mapOf(Tipo.WHATSAPP to 1, Tipo.TEAMS to 1, Tipo.OUTLOOK to 1), contar())
+        assertEquals(2, contar(null)[Tipo.WHATSAPP])
         a.reenviar(Tipo.TEAMS, false)
         a.bloquearGrupos(mapOf(g to true))
-        assertEquals(Pendientes(0, 0, 1), contar())
+        assertEquals(mapOf(Tipo.OUTLOOK to 1), contar())
+        assertEquals(setOf(Tipo.WHATSAPP, Tipo.OUTLOOK), contar(null).keys)
     }
 
     @Test fun laPantallaRecibeSoloLoPermitidoYSeReconecta() {
@@ -201,7 +202,7 @@ class AvisosTest {
         }
         val m = MiniOs(a, { Pendientes(1, 0, 2) }, { abiertas.incrementAndGet(); Conexion(salida) {} }, latidoMs = 200)
         m.iniciar()
-        esperar { MiniOs.estado == MiniOs.CONECTADO }
+        esperar { MiniOs.estado == Enlace.CONECTADO }
         assertTrue(texto(), texto().startsWith("PING\nHORA|") && texto().contains("MENC|1\nTEAM|0\nOUTL|2\n"))
         fun wa(t: String) = Aviso("WhatsApp", "Ana", t, false, 0, Tipo.WHATSAPP, "Ana|x (Obra)", "@" in t)
         m.enviar(wa("sin mención"))
@@ -213,20 +214,42 @@ class AvisosTest {
         assertEquals(1, Regex("WA\\|").findAll(texto()).count())
         assertEquals(1, Regex("NEW\\|T").findAll(texto()).count())
         a.aEsp32 = false
-        esperar { texto().endsWith("MENC|0\nTEAM|0\nOUTL|0\n") && MiniOs.estado == MiniOs.APAGADO }
+        esperar { texto().endsWith("MENC|0\nTEAM|0\nOUTL|0\n") && MiniOs.estado == Enlace.APAGADO }
         a.aEsp32 = true
         esperar { abiertas.get() == 2 }
         m.detener()
     }
 
+    @Test fun laLuzMuestraLosTiposPendientes() {
+        assertEquals("LED|WCSOTX\n", Luz.linea(Tipo.entries.toSet()))
+        val a = Ajustes(ctx).apply { aLuz = true; luzDireccion = "00:11:22:33:44:55" }
+        val recibido = StringBuffer()
+        val salida = object : java.io.OutputStream() { override fun write(b: Int) { recibido.append(b.toChar()) } }
+        var pendientes = setOf(Tipo.TEAMS, Tipo.WHATSAPP)
+        val luz = Luz(a, { pendientes }, { Conexion(salida) {} }, latidoMs = 60_000)
+        fun esperar(que: () -> Boolean) {
+            val fin = System.currentTimeMillis() + 5_000
+            while (!que() && System.currentTimeMillis() < fin) Thread.sleep(20)
+            assertTrue(recibido.toString(), que())
+        }
+        luz.iniciar()
+        esperar { Luz.estado == Enlace.CONECTADO && recibido.toString() == "\nLED|WT\n" }
+        luz.enviar(Aviso("WhatsApp", "Ana", "x", false, 0, Tipo.WHATSAPP))
+        luz.enviar(Aviso("Calls", "Incoming call", "Ana", true, 0))
+        pendientes = emptySet()
+        luz.refrescar()
+        esperar { recibido.toString() == "\nLED|WT\nRING\nLED|\n" }
+        luz.detener()
+    }
+
     @Test fun telegramEligeDestinos() {
-        val a = Ajustes(ctx).apply { canal = Canal.TELEGRAM; telegramBot = "1:AB"; telegramChat = "77"; esp32Direccion = "x"; aEsp32 = true }
+        val a = Ajustes(ctx).apply { canal = Canal.TELEGRAM; telegramBot = "1:AB"; telegramChat = "77"; esp32Direccion = "x"; aEsp32 = true; luzDireccion = "y" }
         fun pulsa(n: Int, orden: String) =
             """{"update_id":$n,"callback_query":{"id":"q","data":"$orden","message":{"message_id":9,"chat":{"id":77,"type":"private"}}}}"""
-        servidor.enqueue(MockResponse().setBody("""{"result":[${pulsa(1, "iphone:0")},${pulsa(2, "esp32:0")}]}"""))
-        repeat(4) { servidor.enqueue(MockResponse().setBody("{}")) }
+        servidor.enqueue(MockResponse().setBody("""{"result":[${pulsa(1, "iphone:0")},${pulsa(2, "esp32:0")},${pulsa(3, "luz:1")}]}"""))
+        repeat(6) { servidor.enqueue(MockResponse().setBody("{}")) }
         Mando(a, envio(a)).atender(0)
-        assertFalse(a.aIphone); assertFalse(a.aEsp32)
+        assertFalse(a.aIphone); assertFalse(a.aEsp32); assertTrue(a.aLuz)
     }
 
     @Test fun sinContenidoOcultaElTexto() {

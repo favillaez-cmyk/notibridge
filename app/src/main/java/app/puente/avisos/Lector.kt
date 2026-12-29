@@ -109,7 +109,7 @@ class Lector(private val reloj: () -> Long = System::currentTimeMillis) {
     fun pendientes(
         activas: List<StatusBarNotification>, tipoDe: (String) -> Tipo?,
         admiteGrupo: (Grupo) -> Boolean, mencion: String?,
-    ): Pendientes {
+    ): Map<Tipo, Int> {
         val cuenta = mutableMapOf<Tipo, Int>()
         val conHijas = mutableSetOf<Tipo>()
         val resumenes = mutableSetOf<Tipo>()
@@ -124,9 +124,9 @@ class Lector(private val reloj: () -> Long = System::currentTimeMillis) {
             if (tipo == Tipo.WHATSAPP && mencion != null && textos(n.extras).none { Remitente.menciona(it, mencion) }) continue
             cuenta.merge(tipo, 1, Int::plus)
         }
-        // Algunas versiones de Teams y Outlook solo dejan el resumen.
-        fun de(t: Tipo) = cuenta[t] ?: if (t in resumenes && t !in conHijas) 1 else 0
-        return Pendientes(cuenta[Tipo.WHATSAPP] ?: 0, de(Tipo.TEAMS), de(Tipo.OUTLOOK))
+        // Algunas versiones de Teams y Outlook solo dejan el resumen. En WhatsApp no se sabría de qué chat es.
+        (resumenes - conHijas - Tipo.WHATSAPP).forEach { cuenta[it] = 1 }
+        return cuenta
     }
 
     private fun textos(x: Bundle): List<String> =

@@ -13,12 +13,12 @@ App Android que reenvía notificaciones (WhatsApp, llamadas, SMS, Outlook, Teams
 
 ## Luz con Arduino Nano
 
-`arduino/NotiLed/NotiLed.ino` muestra un color por cada app con avisos sin leer. Lleva un Arduino Nano, un HC-05 y un LED RGB de cátodo común con resistencias en la placa.
+`arduino/NotiLed/NotiLed.ino` muestra un color por cada app con avisos sin leer. Lleva un Arduino Nano, un HC-06 (o HC-05) y un LED RGB de cátodo común con resistencias en la placa.
 
 | Módulo | Conexiones |
 | --- | --- |
 | LED | R a D9, G a D10, B a D11, GND a GND |
-| HC-05 | VCC a 5V, GND a GND, TXD a D2; RXD, STATE y EN sin conectar |
+| HC-06 | VCC a 5V, GND a GND, TXD a D2; lo demás sin conectar |
 
 Colores: WhatsApp rojo fijo, llamada perdida rojo parpadeando, Outlook azul, Teams morado, SMS amarillo, otras apps blanco. Una llamada entrante parpadea en rojo rápido. Verde fijo: nada pendiente. El botón RESET del Nano limpia la luz sin tocar el teléfono; lo nuevo vuelve a mostrarse.
 

@@ -21,6 +21,6 @@
     <string name="esp32_sin_vincular">There are no paired devices. Pair “ESP32-WhatsApp” in Bluetooth settings first.</string>
     <string name="esp32_nota">WhatsApp messages appear on the screen. Teams and Outlook only turn on its LED. NotiBridge replaces the Mini OS 2.0 app: disconnect that one first, because the screen accepts one connection at a time.</string>
     <string name="luz_elegir">Choose the light</string>
-    <string name="luz_sin_vincular">There are no paired devices. Pair “HC-05” in Bluetooth settings first. The PIN is usually 1234.</string>
+    <string name="luz_sin_vincular">There are no paired devices. Pair “HC-06” (or “HC-05”) in Bluetooth settings first. The PIN is usually 1234.</string>
     <string name="luz_nota">The light shows one color per app with unread alerts: steady red for WhatsApp, blinking red for missed calls, blue for Outlook, purple for Teams, yellow for text messages and white for other apps. It blinks red quickly during an incoming call and stays steady green once nothing is pending. Press RESET on the Arduino to clear the light without marking anything as read.</string>
 </resources>

@@ -1,9 +1,9 @@
 // NotiLed: luz de avisos para NotiBridge.
-// Arduino Nano + HC-05 + módulo LED RGB de cátodo común (con resistencias en la placa).
+// Arduino Nano + HC-06 (o HC-05) + módulo LED RGB de cátodo común (con resistencias en la placa).
 //
 // Conexiones:
 //   LED   R -> D9    G -> D10    B -> D11    GND -> GND
-//   HC-05 VCC -> 5V  GND -> GND  TXD -> D2   (RXD, STATE y EN quedan sin conectar)
+//   HC-06 VCC -> 5V  GND -> GND  TXD -> D2   (RXD, STATE y EN quedan sin conectar)
 //
 // Solo escucha. NotiBridge manda una línea por mensaje:
 //   LED|WO   tipos con avisos sin leer (vacío = ninguno); se repite cada 10 s
@@ -16,11 +16,11 @@
 // No borra nada en el teléfono; un aviso nuevo vuelve a encender su color.
 //
 // Al recibir corriente muestra rojo, verde y azul para comprobar los cables.
-// Se carga por USB sin desconectar nada (el HC-05 no usa los pines 0 y 1).
+// Se carga por USB sin desconectar nada (el HC-06 no usa los pines 0 y 1).
 
 #include <SoftwareSerial.h>
 
-const byte PIN_HC05_TXD = 2;
+const byte PIN_BT_TXD = 2;
 const byte PIN_SIN_USO = 3;   // SoftwareSerial pide un pin de salida; no se conecta
 const byte PIN_R = 9, PIN_G = 10, PIN_B = 11;
 
@@ -43,7 +43,7 @@ const unsigned long APAGADO_MS = 400;
 const unsigned long LLAMADA_MS = 20000;              // parpadeo rápido tras RING
 const unsigned long SIN_SENAL_MS = 2UL * 60 * 60 * 1000; // sin noticias del teléfono: se apaga
 
-SoftwareSerial hc05(PIN_HC05_TXD, PIN_SIN_USO);
+SoftwareSerial bt(PIN_BT_TXD, PIN_SIN_USO);
 
 // Esta memoria sobrevive al botón RESET, pero no a un corte de corriente: así se distinguen.
 const unsigned long MARCA = 0x4E4F5449;
@@ -106,8 +106,8 @@ void procesar(const char* t) {
 }
 
 void leer() {
-  while (hc05.available()) {
-    const char c = hc05.read();
+  while (bt.available()) {
+    const char c = bt.read();
     if (c == '\r') continue;
     if (c == '\n') {
       linea[largo] = 0;
@@ -180,7 +180,7 @@ void setup() {
     poner(0, 0, 255); delay(500);
     poner(0, 0, 0);
   }
-  hc05.begin(9600);   // velocidad de fábrica del HC-05
+  bt.begin(9600);   // velocidad de fábrica del HC-06 y del HC-05
 }
 
 void loop() {

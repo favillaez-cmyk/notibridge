@@ -1,7 +1,7 @@
 package app.puente.avisos
 
 /**
- * La luz NotiLed (Arduino Nano + HC-05 + LED RGB, en arduino/NotiLed): un color por cada tipo sin leer.
+ * La luz NotiLed (Arduino Nano + HC-06 + LED RGB, en arduino/NotiLed): un color por cada tipo sin leer.
  * El Nano no responde, así que el estado completo se repite en cada latido.
  */
 class Luz(

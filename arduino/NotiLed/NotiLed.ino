@@ -5,6 +5,10 @@
 //   LED   R -> D9    G -> D10    B -> D11    GND -> GND
 //   HC-06 VCC -> 5V  GND -> GND  TXD -> D2   (RXD, STATE y EN quedan sin conectar)
 //
+// LED integrado de la placa (L, pin 13), de un solo color: fijo con WhatsApp sin leer,
+// parpadeando con cualquier otro aviso o una llamada entrante, apagado sin avisos.
+// Funciona igual aunque no se conecte el LED RGB.
+//
 // Solo escucha. NotiBridge manda una línea por mensaje:
 //   LED|WO   tipos con avisos sin leer (vacío = ninguno); se repite cada 10 s
 //   NEW|W    acaba de llegar un aviso de ese tipo
@@ -122,6 +126,15 @@ void leer() {
   }
 }
 
+// LED integrado. Si hay WhatsApp y otros avisos a la vez, gana WhatsApp: fijo.
+void mostrarIntegrado() {
+  bool luz = false;
+  if (llamando) luz = (millis() / 120) % 2;
+  else if (pendientes & bitDe('W')) luz = true;
+  else if (pendientes) luz = (millis() / 500) % 2;
+  digitalWrite(LED_BUILTIN, luz ? HIGH : LOW);
+}
+
 // Los tipos pendientes se turnan; WhatsApp solo se queda fijo.
 void mostrar() {
   const unsigned long ahora = millis();
@@ -170,6 +183,7 @@ void setup() {
   pinMode(PIN_R, OUTPUT);
   pinMode(PIN_G, OUTPUT);
   pinMode(PIN_B, OUTPUT);
+  pinMode(LED_BUILTIN, OUTPUT);
   if (marca == MARCA) {   // se pulsó RESET
     vistos = TODOS;
     conNoticias = true;   // verde desde ya, sin esperar al teléfono
@@ -186,4 +200,5 @@ void setup() {
 void loop() {
   leer();
   mostrar();
+  mostrarIntegrado();
 }

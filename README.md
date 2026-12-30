@@ -20,7 +20,7 @@ App Android que reenvía notificaciones (WhatsApp, llamadas, SMS, Outlook, Teams
 | LED | R a D9, G a D10, B a D11, GND a GND |
 | HC-06 | VCC a 5V, GND a GND, TXD a D2; lo demás sin conectar |
 
-Colores: WhatsApp rojo fijo, llamada perdida rojo parpadeando, Outlook azul, Teams morado, SMS amarillo, otras apps blanco. Una llamada entrante parpadea en rojo rápido. Verde fijo: nada pendiente. El LED integrado del Nano (L) queda fijo con WhatsApp, parpadea con lo demás y se apaga sin avisos. El botón RESET del Nano limpia la luz sin tocar el teléfono; lo nuevo vuelve a mostrarse.
+Colores: WhatsApp rojo fijo, llamada perdida rojo parpadeando, Outlook azul, Teams morado, SMS amarillo, otras apps blanco. Una llamada entrante parpadea en rojo rápido. Verde fijo: nada pendiente. El LED integrado del Nano (L) queda encendido sin avisos, parpadea con cualquier aviso y parpadea rápido con llamadas o SMS. El botón RESET del Nano limpia la luz sin tocar el teléfono; lo nuevo vuelve a mostrarse.
 
 ## Compilar
 

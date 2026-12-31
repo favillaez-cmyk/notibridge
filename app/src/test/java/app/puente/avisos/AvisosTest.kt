@@ -7,8 +7,12 @@ import android.content.Context
 import android.content.Intent
 import android.os.Process
 import android.service.notification.StatusBarNotification
+import androidx.work.Configuration
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
+import androidx.work.WorkerFactory
+import androidx.work.WorkerParameters
+import androidx.work.testing.SynchronousExecutor
 import androidx.work.testing.WorkManagerTestInitHelper
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -138,7 +142,7 @@ class AvisosTest {
     }
 
     @Test fun telegramApagaUnConjunto() {
-        val a = Ajustes(ctx).apply { canal = Canal.TELEGRAM; telegramBot = "1:AB"; telegramChat = "77" }
+        val a = Ajustes(ctx).apply { telegramBot = "1:AB"; telegramChat = "77" }
         a.guardarConjunto(null, "Installers", setOf(grupo("n@g.us").clave))
         val id = a.conjuntos.single().id
         servidor.enqueue(MockResponse().setBody(
@@ -152,8 +156,8 @@ class AvisosTest {
     }
 
     @Test fun nombreYMencionComoEnMiniOs() {
-        assertTrue(Remitente.menciona("hola @\u2068Fabián V.\u2069 mira", "Fabian V."))
-        assertFalse(Remitente.menciona("hola Fabian V.", "Fabian V."))
+        assertTrue(Remitente.menciona("hola @\u2068Andrés P.\u2069 mira", "Andres P."))
+        assertFalse(Remitente.menciona("hola Andres P.", "Andres P."))
         assertFalse(Remitente.menciona("@", ""))
         assertEquals("Ana (Obra)", Remitente.nombre("Obra (3 messages)", "Obra (3 messages)", "~ Ana"))
         assertEquals("Ana (Obra)", Remitente.nombre("Obra: Ana", "Mention", "Mention"))
@@ -161,23 +165,32 @@ class AvisosTest {
     }
 
     @Test fun detectaLaMencionAunqueSeOculteElTexto() {
-        val n = chat(Triple("Ana", "secreto @Fabian V.", 1), grupo = "Obra")
-        val a = lector.leer(sbn("com.whatsapp", n), Tipo.WHATSAPP, "WhatsApp", false, "Fabian V.") { true }.single()
+        val n = chat(Triple("Ana", "secreto @Andres P.", 1), grupo = "Obra")
+        val a = lector.leer(sbn("com.whatsapp", n), Tipo.WHATSAPP, "WhatsApp", false, "Andres P.") { true }.single()
         assertTrue(a.meMenciona); assertEquals("Ana (Obra)", a.remitente)
         assertFalse(a.toString().contains("secreto"))
+    }
+
+    @Test fun sinNombreNoSeFiltranLasMenciones() {
+        val a = Ajustes(ctx)
+        assertTrue(a.soloMenciones); assertNull(a.filtroMencion)
+        a.nombreMencion = "Andres P."
+        assertEquals("Andres P.", a.filtroMencion)
+        a.soloMenciones = false
+        assertNull(a.filtroMencion)
     }
 
     @Test fun pendientesRespetanLosFiltros() {
         val a = Ajustes(ctx)
         val g = grupo("Obra"); a.registrarGrupo(g)
         val activas = listOf(
-            sbn("com.whatsapp", chat(Triple("Ana", "ojo @Fabian V.", 1), grupo = "Obra"), 1),
+            sbn("com.whatsapp", chat(Triple("Ana", "ojo @Andres P.", 1), grupo = "Obra"), 1),
             sbn("com.whatsapp", chat(Triple("Ana", "sin mención", 1)), 2),
             sbn("com.microsoft.teams", simple("Jefe", "hola"), 3),
             sbn("com.microsoft.office.outlook", base().setGroup("g").setGroupSummary(true).build(), 4),
         )
         val c = Clasificador(null, null)
-        fun contar(mencion: String? = "Fabian V.") =
+        fun contar(mencion: String? = "Andres P.") =
             lector.pendientes(activas, { c.tipo(it)?.takeIf(a::reenviar) }, a::admiteGrupo, mencion)
         assertEquals(mapOf(Tipo.WHATSAPP to 1, Tipo.TEAMS to 1, Tipo.OUTLOOK to 1), contar())
         assertEquals(2, contar(null)[Tipo.WHATSAPP])
@@ -188,7 +201,7 @@ class AvisosTest {
     }
 
     @Test fun laPantallaRecibeSoloLoPermitidoYSeReconecta() {
-        val a = Ajustes(ctx).apply { aEsp32 = true; esp32Direccion = "00:11:22:33:44:55" }
+        val a = Ajustes(ctx).apply { nombreMencion = "Andres P."; aEsp32 = true; esp32Direccion = "00:11:22:33:44:55" }
         val recibido = java.io.ByteArrayOutputStream()
         val abiertas = java.util.concurrent.atomic.AtomicInteger()
         fun texto() = synchronized(recibido) { recibido.toString("US-ASCII") }
@@ -206,11 +219,11 @@ class AvisosTest {
         assertTrue(texto(), texto().startsWith("PING\nHORA|") && texto().contains("MENC|1\nTEAM|0\nOUTL|2\n"))
         fun wa(t: String) = Aviso("WhatsApp", "Ana", t, false, 0, Tipo.WHATSAPP, "Ana|x (Obra)", "@" in t)
         m.enviar(wa("sin mención"))
-        m.enviar(wa("¿vienes @Fabian V.? 🎉"))
+        m.enviar(wa("¿vienes @Andres P.? 🎉"))
         m.enviar(Aviso("Teams", "Jefe", "x", false, 0, Tipo.TEAMS))
         m.enviar(Aviso("Teams", "Incoming call", "Jefe", true, 0, Tipo.TEAMS))
         esperar { "NEW|T" in texto() }
-        assertTrue(texto(), Regex("WA\\|Ana/x \\(Obra\\)\\|\\d\\d:\\d\\d\\|\\?vienes @Fabian V\\.\\? \\?\n").containsMatchIn(texto()))
+        assertTrue(texto(), Regex("WA\\|Ana/x \\(Obra\\)\\|\\d\\d:\\d\\d\\|\\?vienes @Andres P\\.\\? \\?\n").containsMatchIn(texto()))
         assertEquals(1, Regex("WA\\|").findAll(texto()).count())
         assertEquals(1, Regex("NEW\\|T").findAll(texto()).count())
         a.aEsp32 = false
@@ -243,7 +256,7 @@ class AvisosTest {
     }
 
     @Test fun telegramEligeDestinos() {
-        val a = Ajustes(ctx).apply { canal = Canal.TELEGRAM; telegramBot = "1:AB"; telegramChat = "77"; esp32Direccion = "x"; aEsp32 = true; luzDireccion = "y" }
+        val a = Ajustes(ctx).apply { telegramBot = "1:AB"; telegramChat = "77"; esp32Direccion = "x"; aEsp32 = true; luzDireccion = "y" }
         fun pulsa(n: Int, orden: String) =
             """{"update_id":$n,"callback_query":{"id":"q","data":"$orden","message":{"message_id":9,"chat":{"id":77,"type":"private"}}}}"""
         servidor.enqueue(MockResponse().setBody("""{"result":[${pulsa(1, "iphone:0")},${pulsa(2, "esp32:0")},${pulsa(3, "luz:1")}]}"""))
@@ -280,22 +293,12 @@ class AvisosTest {
 
     private fun aviso() = Aviso("WhatsApp", "Ana", "¿vienes? ñ 🎉", true, System.currentTimeMillis())
     private fun url() = servidor.url("/").toString().trimEnd('/')
-    private fun envio(a: Ajustes) = Envio(ctx, a, url(), url())
-
-    @Test fun ntfy() {
-        servidor.enqueue(MockResponse())
-        val a = Ajustes(ctx).apply { canal = Canal.NTFY; ntfyServidor = url(); ntfyToken = "tk" }
-        envio(a).enviar(aviso())
-        val r = servidor.takeRequest(); val j = JSONObject(r.body.readUtf8())
-        assertEquals("/", r.path); assertEquals("Bearer tk", r.getHeader("Authorization"))
-        assertEquals(a.ntfyTema, j["topic"]); assertEquals("WhatsApp: Ana", j["title"])
-        assertEquals("¿vienes? ñ 🎉", j["message"]); assertEquals(5, j["priority"])
-    }
+    private fun envio(a: Ajustes) = Envio(a, url())
 
     @Test fun telegramDetectaChatYEnvia() {
         servidor.enqueue(MockResponse().setBody("""{"ok":true,"result":[{"message":{"chat":{"id":77,"type":"private"}}}]}"""))
         servidor.enqueue(MockResponse().setBody("{}"))
-        val a = Ajustes(ctx).apply { canal = Canal.TELEGRAM; telegramBot = "1:AB" }
+        val a = Ajustes(ctx).apply { telegramBot = "1:AB" }
         a.telegramChat = envio(a).detectarChat()
         envio(a).enviar(aviso())
         servidor.takeRequest(); val r = servidor.takeRequest()
@@ -311,7 +314,7 @@ class AvisosTest {
     }
 
     @Test fun losBotonesDeTelegramCambianLosAjustesSoloDesdeMiChat() {
-        val a = Ajustes(ctx).apply { canal = Canal.TELEGRAM; telegramBot = "1:AB"; telegramChat = "77" }
+        val a = Ajustes(ctx).apply { telegramBot = "1:AB"; telegramChat = "77" }
         fun pulsa(n: Int, chat: Int, orden: String) =
             """{"update_id":$n,"callback_query":{"id":"q","data":"$orden","message":{"message_id":9,"chat":{"id":$chat,"type":"private"}}}}"""
         servidor.enqueue(MockResponse().setBody(
@@ -333,16 +336,8 @@ class AvisosTest {
         assertEquals("/bot1:AB/sendMessage", servidor.takeRequest().path)
     }
 
-    @Test fun pushover() {
-        servidor.enqueue(MockResponse())
-        val a = Ajustes(ctx).apply { canal = Canal.PUSHOVER; pushoverApp = "a"; pushoverUsuario = "u" }
-        envio(a).enviar(aviso())
-        val r = servidor.takeRequest()
-        assertEquals("/1/messages.json", r.path); assertEquals(1, JSONObject(r.body.readUtf8())["priority"])
-    }
-
     @Test fun distingueErroresReintentables() {
-        val a = Ajustes(ctx).apply { canal = Canal.NTFY; ntfyServidor = url() }
+        val a = Ajustes(ctx).apply { telegramBot = "1:AB"; telegramChat = "77" }
         servidor.enqueue(MockResponse().setResponseCode(429))
         assertThrows(IOException::class.java) { envio(a).enviar(aviso()) }
         servidor.enqueue(MockResponse().setResponseCode(403))
@@ -350,10 +345,16 @@ class AvisosTest {
     }
 
     @Test fun siFallaLaRedReintentaYLlega() {
-        WorkManagerTestInitHelper.initializeTestWorkManager(ctx)
-        val a = Ajustes(ctx).apply { canal = Canal.NTFY; ntfyServidor = url() }
+        val a = Ajustes(ctx).apply { telegramBot = "1:AB"; telegramChat = "77" }
+        val fabrica = object : WorkerFactory() {
+            override fun createWorker(c: Context, clase: String, p: WorkerParameters) = Reintento(c, p, envio(a))
+        }
+        WorkManagerTestInitHelper.initializeTestWorkManager(
+            ctx, Configuration.Builder().setExecutor(SynchronousExecutor()).setTaskExecutor(SynchronousExecutor())
+                .setWorkerFactory(fabrica).build(),
+        )
         servidor.enqueue(MockResponse().setResponseCode(503))
-        servidor.enqueue(MockResponse())
+        servidor.enqueue(MockResponse().setBody("{}"))
         Reenvio.enviar(ctx, aviso(), envio(a))
         val wm = WorkManager.getInstance(ctx)
         val q = androidx.work.WorkQuery.fromStates(WorkInfo.State.entries)

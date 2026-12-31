@@ -14,7 +14,7 @@ import java.util.concurrent.TimeUnit
 
 object Reenvio {
     /** Envía ya mismo; si no hay red, deja el aviso en cola. Llamar fuera del hilo principal. */
-    fun enviar(contexto: Context, aviso: Aviso, envio: Envio = Envio(contexto, Ajustes(contexto))) {
+    fun enviar(contexto: Context, aviso: Aviso, envio: Envio = Envio(Ajustes(contexto))) {
         val ajustes = Ajustes(contexto)
         try {
             envio.enviar(aviso)
@@ -49,7 +49,10 @@ object Reenvio {
     }
 }
 
-class Reintento(contexto: Context, parametros: WorkerParameters) : Worker(contexto, parametros) {
+/** WorkManager usa el constructor de dos parámetros; las pruebas pasan su propio [envio]. */
+class Reintento @JvmOverloads constructor(
+    contexto: Context, parametros: WorkerParameters, private val envio: Envio = Envio(Ajustes(contexto)),
+) : Worker(contexto, parametros) {
     override fun doWork(): Result {
         val d = inputData
         val aviso = Aviso(
@@ -63,7 +66,7 @@ class Reintento(contexto: Context, parametros: WorkerParameters) : Worker(contex
             return Result.failure()
         }
         return try {
-            Envio(applicationContext, ajustes).enviar(aviso)
+            envio.enviar(aviso)
             ajustes.anotar(aviso.app, "sent late")
             Result.success()
         } catch (e: IOException) {

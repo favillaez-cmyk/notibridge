@@ -3,12 +3,9 @@ package app.puente.avisos
 import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
-import java.security.SecureRandom
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-
-enum class Canal { NTFY, TELEGRAM, PUSHOVER, SMS }
 
 data class GrupoVisto(val grupo: Grupo, val bloqueado: Boolean)
 
@@ -24,7 +21,7 @@ class Ajustes(contexto: Context) {
         get() = p.getBoolean("activo", true)
         set(v) = p.edit().putBoolean("activo", v).apply()
 
-    /** Destinos: el canal elegido hacia el iPhone la pantalla Mini OS y la luz. Los filtros son los mismos. */
+    /** Destinos: Telegram hacia el iPhone, la pantalla Mini OS y la luz. Los filtros son los mismos. */
     var aIphone: Boolean
         get() = p.getBoolean("aIphone", true)
         set(v) = p.edit().putBoolean("aIphone", v).apply()
@@ -48,28 +45,17 @@ class Ajustes(contexto: Context) {
         set(v) = p.edit().putBoolean("soloMenciones", v).apply()
 
     /** Cómo aparece el usuario en las menciones de WhatsApp, sin la @. */
-    var nombreMencion by Texto("nombreMencion", "Fabian V.")
+    var nombreMencion by Texto("nombreMencion")
+
+    /** Nombre que debe aparecer en un WhatsApp para ir a la pantalla; nulo si van todos. Sin nombre no hay filtro. */
+    val filtroMencion: String? get() = nombreMencion.takeIf { soloMenciones && it.isNotEmpty() }
 
     var grupos: Boolean
         get() = p.getBoolean("grupos", true)
         set(v) = p.edit().putBoolean("grupos", v).apply()
 
-    var canal: Canal
-        get() = Canal.valueOf(p.getString("canal", null) ?: Canal.TELEGRAM.name)
-        set(v) = p.edit().putString("canal", v.name).apply()
-
-    /** Cualquiera que conozca el tema puede leerlo: por eso es aleatorio (~79 bits). */
-    var ntfyTema: String
-        get() = p.getString("ntfyTema", null) ?: temaAleatorio().also { ntfyTema = it }
-        set(v) = p.edit().putString("ntfyTema", v).apply()
-
-    var ntfyServidor by Texto("ntfyServidor", "https://ntfy.sh")
-    var ntfyToken by Texto("ntfyToken")
     var telegramBot by Texto("telegramBot")
     var telegramChat by Texto("telegramChat")
-    var pushoverApp by Texto("pushoverApp")
-    var pushoverUsuario by Texto("pushoverUsuario")
-    var smsNumero by Texto("smsNumero")
 
     var otras: Set<String>
         get() = p.getStringSet("otras", emptySet())!!.toSet()
@@ -198,18 +184,13 @@ class Ajustes(contexto: Context) {
         p.edit().putString("historial", (listOf(linea) + historial).take(20).joinToString("\n")).apply()
     }
 
-    private inner class Texto(val clave: String, val inicial: String = "") {
-        operator fun getValue(a: Any?, b: Any?): String = p.getString(clave, null) ?: inicial
+    private inner class Texto(val clave: String) {
+        operator fun getValue(a: Any?, b: Any?): String = p.getString(clave, null) ?: ""
         operator fun setValue(a: Any?, b: Any?, v: String) = p.edit().putString(clave, v.trim()).apply()
     }
 
     private companion object {
         val CANDADO = Any()
         const val MAX_GRUPOS = 200
-        fun temaAleatorio(): String {
-            val letras = "abcdefghjkmnpqrstuvwxyz23456789" // sin caracteres que se confundan
-            val azar = SecureRandom()
-            return "alerts-" + (1..16).map { letras[azar.nextInt(letras.length)] }.joinToString("")
-        }
     }
 }

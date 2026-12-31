@@ -39,7 +39,7 @@ class MiniOs(
     override fun enviar(a: Aviso) {
         if (!conectado || a.urgente) return // la pantalla no muestra llamadas
         when (a.tipo) {
-            Tipo.WHATSAPP -> if (!ajustes.soloMenciones || a.meMenciona) {
+            Tipo.WHATSAPP -> if (ajustes.filtroMencion == null || a.meMenciona) {
                 encolar(Protocolo.mensaje(a))
                 ajustes.anotar(a.app, "sent to Mini OS")
             }

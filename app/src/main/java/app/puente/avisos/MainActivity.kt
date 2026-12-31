@@ -3,8 +3,6 @@ package app.puente.avisos
 import android.Manifest
 import android.annotation.SuppressLint
 import android.bluetooth.BluetoothManager
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.DialogInterface
 import android.content.Intent
 import android.content.pm.LauncherApps
@@ -38,9 +36,6 @@ import kotlin.reflect.KMutableProperty0
 class MainActivity : AppCompatActivity() {
     private lateinit var v: PantallaBinding
     private lateinit var ajustes: Ajustes
-    private val permisoSms = registerForActivityResult(ActivityResultContracts.RequestPermission()) { dado ->
-        if (!dado) avisar("SMS can’t be sent without that permission")
-    }
 
     private val permisoBluetooth = registerForActivityResult(ActivityResultContracts.RequestPermission()) { dado ->
         if (dado) elegirAparato() else {
@@ -86,7 +81,7 @@ class MainActivity : AppCompatActivity() {
         }
         v.btnBateria.setOnClickListener { pedirBateria() }
 
-        prepararCanal()
+        prepararTelegram()
         prepararAparatos()
         v.btnOtras.setOnClickListener { elegirOtras() }
         v.btnGrupos.setOnClickListener { elegirGrupos() }
@@ -123,38 +118,12 @@ class MainActivity : AppCompatActivity() {
         Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName"))
     )
 
-    private fun prepararCanal() {
-        enlazar(v.ntfyTema, ajustes::ntfyTema)
-        enlazar(v.ntfyServidor, ajustes::ntfyServidor)
-        enlazar(v.ntfyToken, ajustes::ntfyToken)
+    private fun prepararTelegram() {
         enlazar(v.telegramBot, ajustes::telegramBot)
         enlazar(v.telegramChat, ajustes::telegramChat)
-        enlazar(v.pushoverApp, ajustes::pushoverApp)
-        enlazar(v.pushoverUsuario, ajustes::pushoverUsuario)
-        enlazar(v.smsNumero, ajustes::smsNumero)
-
-        val botones = mapOf(
-            Canal.NTFY to v.canalNtfy, Canal.TELEGRAM to v.canalTelegram,
-            Canal.PUSHOVER to v.canalPushover, Canal.SMS to v.canalSms,
-        )
-        v.canales.check(botones.getValue(ajustes.canal).id)
-        mostrarCanal()
-        v.canales.setOnCheckedChangeListener { _, id ->
-            ajustes.canal = botones.entries.first { it.value.id == id }.key
-            mostrarCanal()
-            if (ajustes.canal == Canal.SMS &&
-                checkSelfPermission(Manifest.permission.SEND_SMS) != PackageManager.PERMISSION_GRANTED
-            ) permisoSms.launch(Manifest.permission.SEND_SMS)
-        }
-
-        v.btnCopiar.setOnClickListener {
-            getSystemService(ClipboardManager::class.java)
-                .setPrimaryClip(ClipData.newPlainText("topic", ajustes.ntfyTema))
-            avisar("Topic copied")
-        }
         v.btnDetectar.setOnClickListener {
             enSegundoPlano({
-                val envio = Envio(this, ajustes)
+                val envio = Envio(ajustes)
                 envio.detectarChat().also { ajustes.telegramChat = it; Mando(ajustes, envio).enviarMenu() }
             }) { v.telegramChat.setText(it); avisar("Chat found. Check the buttons in Telegram.") }
         }
@@ -219,13 +188,6 @@ class MainActivity : AppCompatActivity() {
                 startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
             }
             .show()
-    }
-
-    private fun mostrarCanal() {
-        v.panelNtfy.isVisible = ajustes.canal == Canal.NTFY
-        v.panelTelegram.isVisible = ajustes.canal == Canal.TELEGRAM
-        v.panelPushover.isVisible = ajustes.canal == Canal.PUSHOVER
-        v.panelSms.isVisible = ajustes.canal == Canal.SMS
     }
 
     private fun enlazar(campo: EditText, valor: KMutableProperty0<String>) {
@@ -352,10 +314,10 @@ class MainActivity : AppCompatActivity() {
 
     private fun probar() {
         val prueba = Aviso("Test", "It works", "This alert came from your Android phone", false, System.currentTimeMillis())
-        enSegundoPlano({ Envio(this, ajustes).enviar(prueba) }) {
+        enSegundoPlano({ Envio(ajustes).enviar(prueba) }) {
             ajustes.anotar("Test", "sent")
             mostrarHistorial()
-            avisar("Sent. Check your iPhone.")
+            avisar("Sent. Check Telegram.")
         }
     }
 

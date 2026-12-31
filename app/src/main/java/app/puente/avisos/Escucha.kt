@@ -24,7 +24,7 @@ class Escucha : NotificationListenerService() {
         mando = thread(name = "mando") { atenderTelegram() }
         val abrir = { direccion: String -> Enlace.porBluetooth(this, direccion) }
         val pantalla = MiniOs(ajustes, {
-            val n = contarPendientes(ajustes.nombreMencion.takeIf { ajustes.soloMenciones })
+            val n = contarPendientes(ajustes.filtroMencion)
             Pendientes(n[Tipo.WHATSAPP] ?: 0, n[Tipo.TEAMS] ?: 0, n[Tipo.OUTLOOK] ?: 0)
         }, abrir)
         val luz = Luz(ajustes, { contarPendientes(null).keys }, abrir)
@@ -85,11 +85,11 @@ class Escucha : NotificationListenerService() {
     }
 
     private fun atenderTelegram() {
-        val mando = Mando(ajustes, Envio(this, ajustes))
+        val mando = Mando(ajustes, Envio(ajustes))
         var pausa = 5_000L
         while (viva) {
             try {
-                if (ajustes.canal == Canal.TELEGRAM && ajustes.telegramBot.isNotEmpty() && ajustes.telegramChat.isNotEmpty()) {
+                if (ajustes.telegramBot.isNotEmpty() && ajustes.telegramChat.isNotEmpty()) {
                     mando.atender(50)
                     pausa = 5_000
                 } else Thread.sleep(5_000)

@@ -14,36 +14,12 @@
 </com.google.android.material.card.MaterialCardView>
 <com.google.android.material.card.MaterialCardView style="@style/Seccion">
 <LinearLayout style="@style/Columna">
-<TextView style="@style/Rotulo" android:text="2. iPhone" />
-<com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/aIphone" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Send to my iPhone" />
-<RadioGroup android:id="@+id/canales" android:layout_width="match_parent" android:layout_height="wrap_content">
-<RadioButton android:id="@+id/canalNtfy" android:layout_width="match_parent" android:layout_height="48dp" android:text="ntfy (free, no account)" />
-<RadioButton android:id="@+id/canalTelegram" android:layout_width="match_parent" android:layout_height="48dp" android:text="Telegram (free, with control buttons)" />
-<RadioButton android:id="@+id/canalPushover" android:layout_width="match_parent" android:layout_height="48dp" android:text="Pushover (one-time purchase)" />
-<RadioButton android:id="@+id/canalSms" android:layout_width="match_parent" android:layout_height="48dp" android:text="SMS from this phone" />
-</RadioGroup>
-<LinearLayout android:id="@+id/panelNtfy" style="@style/Columna">
-<TextView style="@style/Nota" android:text="Install ntfy on your iPhone, tap + and subscribe to this topic. Don’t share it: anyone who knows it can read your alerts." />
-<EditText android:id="@+id/ntfyTema" style="@style/Campo" android:hint="Topic" />
-<com.google.android.material.button.MaterialButton android:id="@+id/btnCopiar" style="?attr/materialButtonOutlinedStyle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Copy topic" />
-<EditText android:id="@+id/ntfyServidor" style="@style/Campo" android:hint="Server" />
-<EditText android:id="@+id/ntfyToken" style="@style/Campo" android:hint="Access token (optional)" />
-</LinearLayout>
-<LinearLayout android:id="@+id/panelTelegram" style="@style/Columna">
+<TextView style="@style/Rotulo" android:text="2. Telegram" />
+<com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/aIphone" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Send to Telegram" />
 <TextView style="@style/Nota" android:text="Create a bot with @BotFather, paste its token here, send “hello” to the bot from your iPhone and tap “Detect chat”. After that, send it any message to turn each alert type on or off." />
 <EditText android:id="@+id/telegramBot" style="@style/Campo" android:hint="Bot token" />
 <EditText android:id="@+id/telegramChat" style="@style/Campo" android:hint="Chat" />
 <com.google.android.material.button.MaterialButton android:id="@+id/btnDetectar" style="?attr/materialButtonOutlinedStyle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Detect chat" />
-</LinearLayout>
-<LinearLayout android:id="@+id/panelPushover" style="@style/Columna">
-<TextView style="@style/Nota" android:text="On pushover.net, copy your user key and create an application to get its token." />
-<EditText android:id="@+id/pushoverUsuario" style="@style/Campo" android:hint="User key" />
-<EditText android:id="@+id/pushoverApp" style="@style/Campo" android:hint="Application token" />
-</LinearLayout>
-<LinearLayout android:id="@+id/panelSms" style="@style/Columna">
-<TextView style="@style/Nota" android:text="Each alert is billed as an SMS on this phone’s line." />
-<EditText android:id="@+id/smsNumero" style="@style/Campo" android:hint="iPhone number, with country code" android:inputType="phone" />
-</LinearLayout>
 <com.google.android.material.button.MaterialButton android:id="@+id/btnProbar" style="?attr/materialButtonStyle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Send test alert" />
 </LinearLayout>
 </com.google.android.material.card.MaterialCardView>
